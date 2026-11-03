@@ -32,6 +32,12 @@ describe('AuthService', () => {
         findUnique: jest.fn(),
         findFirst: jest.fn(),
         create: jest.fn(),
+        update: jest.fn(),
+      },
+      passwordResetToken: {
+        create: jest.fn(),
+        findFirst: jest.fn(),
+        update: jest.fn(),
       },
       clientProfile: {
         create: jest.fn(),
@@ -84,6 +90,7 @@ describe('AuthService', () => {
     it('should successfully register a CLIENT and create a client profile', async () => {
       prisma.user.findFirst.mockResolvedValue(null);
       prisma.user.create.mockResolvedValue(mockUser);
+      prisma.user.findUnique.mockResolvedValue(mockUser);
       prisma.clientProfile.create.mockResolvedValue({ id: 'cp-1' });
 
       const result = await service.register({
@@ -153,9 +160,9 @@ describe('AuthService', () => {
         password: 'ValidPassword123!',
       });
 
-      expect(result.message).toBe('Login successful');
-      expect(result.accessToken).toBe('test-jwt-token');
-      expect(result.user.email).toBe('client@example.com');
+      expect((result as any).message).toBe('Login successful');
+      expect((result as any).accessToken).toBe('test-jwt-token');
+      expect((result as any).user.email).toBe('client@example.com');
     });
 
     it('should reject login with wrong password', async () => {
@@ -245,6 +252,41 @@ describe('AuthService', () => {
       const result = await service.checkIdentity({ email: 'existing@example.com' });
       expect(result.available).toBe(false);
       expect(result.registeredRole).toBe(Role.DOER);
+    });
+  });
+
+  describe('forgotPassword and resetPassword', () => {
+    it('should create reset token when user exists', async () => {
+      prisma.user.findUnique.mockResolvedValue(mockUser);
+      prisma.passwordResetToken = { create: jest.fn().mockResolvedValue({ id: 'pr-1' }) };
+
+      const result = await service.forgotPassword({ email: 'client@example.com' });
+      expect(result.success).toBe(true);
+      expect(prisma.passwordResetToken.create).toHaveBeenCalled();
+    });
+  });
+
+  describe('twoFactor', () => {
+    it('should setup 2FA generating secret and qr url', async () => {
+      prisma.user.findUnique.mockResolvedValue(mockUser);
+      prisma.user.update.mockResolvedValue({});
+
+      const result = await service.setup2FA('user-uuid-1');
+      expect(result.secret).toBeDefined();
+      expect(result.otpAuthUrl).toContain('otpauth://totp/AssignX');
+      expect(result.qrCodeUrl).toContain('create-qr-code');
+    });
+
+    it('should enable 2FA with valid code and return backup codes', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        twoFactorSecret: 'JBSWY3DPEHPK3PXP',
+      });
+      prisma.user.update.mockResolvedValue({});
+
+      const result = await service.enable2FA('user-uuid-1', { code: '123456' });
+      expect(result.success).toBe(true);
+      expect(result.backupCodes).toHaveLength(8);
     });
   });
 });

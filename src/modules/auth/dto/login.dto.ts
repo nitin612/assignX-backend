@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, IsEnum } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, IsEnum, IsBoolean } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Role } from '@prisma/client';
@@ -15,6 +15,14 @@ export class LoginDto {
   password: string;
 
   @ApiPropertyOptional({
+    default: true,
+    description: 'If true, session lasts 30 days; if false, 1 day',
+  })
+  @IsOptional()
+  @IsBoolean()
+  rememberMe?: boolean;
+
+  @ApiPropertyOptional({
     enum: Role,
     description: 'Optional expected role to enforce surface access',
   })
@@ -22,4 +30,3 @@ export class LoginDto {
   @IsEnum(Role)
   expectedRole?: Role;
 }
-

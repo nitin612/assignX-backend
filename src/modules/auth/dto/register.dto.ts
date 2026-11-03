@@ -22,40 +22,76 @@ export class RegisterDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   email: string;
 
-  @ApiProperty({ example: '+919876543210', description: 'E.164 formatted phone number' })
-  @IsString()
-  @IsNotEmpty()
-  @Matches(/^\+[1-9]\d{1,14}$/, {
-    message: 'Phone number must be in E.164 format (e.g. +919876543210)',
-  })
-  phoneE164: string;
-
-  @ApiProperty({ example: 'Jane Doe' })
-  @IsString()
-  @IsNotEmpty()
-  @MinLength(2, { message: 'Full name must be at least 2 characters' })
-  @MaxLength(80, { message: 'Full name cannot exceed 80 characters' })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  fullName: string;
-
-  @ApiProperty({ example: '2000-01-15', description: 'Date of birth (YYYY-MM-DD), must be 18+' })
-  @IsDateString({}, { message: 'Date of birth must be a valid ISO date string (YYYY-MM-DD)' })
-  dateOfBirth: string;
-
   @ApiProperty({ example: 'SecretP@ss123', minLength: 8 })
   @IsString()
   @MinLength(8, { message: 'Password must be at least 8 characters long' })
   password: string;
 
-  @ApiProperty({
-    enum: Role,
-    example: Role.CLIENT,
-    description: 'Role of the user (CLIENT, DOER, SUPERVISOR, QQD, SUPPORT, ADMIN, FOUNDER)',
+  @ApiPropertyOptional({ example: 'Jane Doe', description: 'Full name (or use name)' })
+  @IsOptional()
+  @IsString()
+  @MinLength(2, { message: 'Name must be at least 2 characters' })
+  @MaxLength(80, { message: 'Name cannot exceed 80 characters' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  fullName?: string;
+
+  @ApiPropertyOptional({ example: 'Jane Doe', description: 'Quick registration name alias' })
+  @IsOptional()
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  name?: string;
+
+  @ApiPropertyOptional({ example: 'Jane' })
+  @IsOptional()
+  @IsString()
+  firstName?: string;
+
+  @ApiPropertyOptional({ example: 'Doe' })
+  @IsOptional()
+  @IsString()
+  lastName?: string;
+
+  @ApiPropertyOptional({ example: '+919876543210', description: 'E.164 formatted phone number' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\+[1-9]\d{1,14}$/, {
+    message: 'Phone number must be in E.164 format (e.g. +919876543210)',
   })
+  phoneE164?: string;
+
+  @ApiPropertyOptional({ example: '2000-01-15', description: 'Date of birth (YYYY-MM-DD), must be 18+' })
+  @IsOptional()
+  @IsDateString({}, { message: 'Date of birth must be a valid ISO date string (YYYY-MM-DD)' })
+  dateOfBirth?: string;
+
+  @ApiPropertyOptional({
+    enum: Role,
+    default: Role.CLIENT,
+    example: Role.CLIENT,
+    description: 'Role of the user (defaults to CLIENT)',
+  })
+  @IsOptional()
   @IsEnum(Role, {
     message: `Role must be one of: ${Object.values(Role).join(', ')}`,
   })
-  role: Role;
+  role?: Role;
+
+  @ApiPropertyOptional({ example: 'Managing Director' })
+  @IsOptional()
+  @IsString()
+  designation?: string;
+
+  @ApiPropertyOptional({ example: 'Executive Operations' })
+  @IsOptional()
+  @IsString()
+  department?: string;
+
+  @ApiPropertyOptional({ example: 'Asia/Kolkata (IST +5:30)' })
+  @IsOptional()
+  @IsString()
+  timezone?: string;
 
   // Optional Client Profile fields
   @ApiPropertyOptional({ enum: ClientSegment, example: ClientSegment.INDIVIDUAL })
@@ -105,4 +141,3 @@ export class RegisterDto {
   @Min(0)
   yearsExperience?: number;
 }
-

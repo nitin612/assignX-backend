@@ -59,46 +59,67 @@ enum OtpPurpose {
   LOGIN
   REGISTER
   VERIFY_EMAIL
+  DOLANCER_SIGNUP
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  role         Role
-  email        String     @unique
-  phoneE164    String     @unique @map("phone_e164")
-  fullName     String     @map("full_name")
-  dateOfBirth  DateTime   @map("date_of_birth") @db.Date
-  passwordHash String?    @map("password_hash")
-  status       UserStatus @default(ACTIVE)
-  createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
-  deletedAt    DateTime?  @map("deleted_at")
+  id                    String     @id @default(uuid()) @db.Uuid
+  role                  Role       @default(CLIENT)
+  email                 String     @unique
+  phoneE164             String?    @unique @map("phone_e164")
+  fullName              String?    @map("full_name")
+  firstName             String?    @map("first_name")
+  lastName              String?    @map("last_name")
+  avatarUrl             String?    @map("avatar_url")
+  designation           String?
+  department            String?
+  timezone              String     @default("Asia/Kolkata (IST +5:30)")
+  dateOfBirth           DateTime?  @map("date_of_birth") @db.Date
+  passwordHash          String?    @map("password_hash")
+  status                UserStatus @default(ACTIVE)
+  twoFactorEnabled      Boolean    @default(false) @map("two_factor_enabled")
+  twoFactorSecret       String?    @map("two_factor_secret")
+  twoFactorBackupCodes  String[]   @default([]) @map("two_factor_backup_codes")
+  createdAt             DateTime   @default(now()) @map("created_at")
+  updatedAt             DateTime   @updatedAt @map("updated_at")
+  deletedAt             DateTime?  @map("deleted_at")
 
-  clientProfile ClientProfile?
-  doerProfile   DoerProfile?
-  refreshTokens RefreshToken[]
-  auditLogs     AuditLog[]
+  clientProfile         ClientProfile?
+  doerProfile           DoerProfile?
+  refreshTokens         RefreshToken[]
+  auditLogs             AuditLog[]
+  paymentMethods        PaymentMethod[]
+  notifications         Notification[]
+  supportTickets        SupportTicket[]
 
   @@map("users")
 }
 
 model ClientProfile {
-  id                String         @id @default(uuid()) @db.Uuid
-  userId            String         @unique @map("user_id") @db.Uuid
-  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  segment           ClientSegment?
-  businessName      String?        @map("business_name")
-  gstin             String?
-  currency          String         @default("INR")
-  acquisitionSource String?        @map("acquisition_source")
-  whatsappOptIn     Boolean        @default(true) @map("whatsapp_opt_in")
-  notifyEmail       Boolean        @default(true) @map("notify_email")
-  notifyPush        Boolean        @default(false) @map("notify_push")
-  creditBalanceInr  Int            @default(0) @map("credit_balance_inr")
-  referralCode      String         @unique @map("referral_code")
-  referredBy        String?        @map("referred_by") @db.Uuid
-  createdAt         DateTime       @default(now()) @map("created_at")
-  updatedAt         DateTime       @updatedAt @map("updated_at")
+  id                     String         @id @default(uuid()) @db.Uuid
+  userId                 String         @unique @map("user_id") @db.Uuid
+  user                   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  segment                ClientSegment?
+  businessName           String?        @map("business_name")
+  gstin                  String?
+  registeredAddress      String?        @map("registered_address")
+  city                   String?
+  country                String         @default("India")
+  website                String?
+  currency               String         @default("INR")
+  acquisitionSource      String?        @map("acquisition_source")
+  whatsappOptIn          Boolean        @default(true) @map("whatsapp_opt_in")
+  notifyEmail            Boolean        @default(true) @map("notify_email")
+  notifyPush             Boolean        @default(false) @map("notify_push")
+  milestoneNotify        Boolean        @default(true) @map("milestone_notify")
+  supervisorMessageNotify Boolean       @default(true) @map("supervisor_message_notify")
+  escrowInvoiceNotify    Boolean        @default(true) @map("escrow_invoice_notify")
+  weeklyDigestNotify     Boolean        @default(false) @map("weekly_digest_notify")
+  creditBalanceInr       Int            @default(0) @map("credit_balance_inr")
+  referralCode           String         @unique @map("referral_code")
+  referredBy             String?        @map("referred_by") @db.Uuid
+  createdAt              DateTime       @default(now()) @map("created_at")
+  updatedAt              DateTime       @updatedAt @map("updated_at")
 
   @@map("client_profiles")
 }
@@ -133,6 +154,69 @@ model DoerProfile {
   updatedAt              DateTime           @updatedAt @map("updated_at")
 
   @@map("doer_profiles")
+}
+
+model PaymentMethod {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          String   // 'card' | 'netbanking'
+  brand         String?
+  last4         String?
+  expiryMonth   Int?     @map("expiry_month")
+  expiryYear    Int?     @map("expiry_year")
+  bankName      String?  @map("bank_name")
+  accountMasked String?  @map("account_masked")
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@map("payment_methods")
+}
+
+model Notification {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     String   // 'all' | 'approvals' | 'work' | 'messages' | 'payments' | 'system'
+  title        String
+  message      String
+  projectId    String?  @map("project_id")
+  projectTitle String?  @map("project_title")
+  actionRoute  String?  @map("action_route")
+  isRead       Boolean  @default(false) @map("is_read")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([userId, category])
+  @@map("notifications")
+}
+
+model SupportTicket {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId    String?  @map("project_id")
+  projectTitle String?  @map("project_title")
+  issueType    String   @map("issue_type")
+  subject      String
+  description  String
+  status       String   @default("Open") // 'Open' | 'Under Investigation' | 'Resolved'
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("support_tickets")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  email     String
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([email])
+  @@map("password_reset_tokens")
 }
 
 model Otp {

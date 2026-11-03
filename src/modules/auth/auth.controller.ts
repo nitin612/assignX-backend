@@ -1,4 +1,12 @@
-import { Controller, Post, Get, Body, UseGuards, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Get,
+  Body,
+  UseGuards,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
@@ -7,6 +15,10 @@ import { RequestCodeDto } from './dto/request-code.dto';
 import { VerifyCodeDto } from './dto/verify-code.dto';
 import { CheckIdentityDto } from './dto/check-identity.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { SocialLoginDto } from './dto/social-login.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { TwoFactorEnableDto, TwoFactorValidateDto } from './dto/two-factor.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CurrentUser, JwtPayload } from './decorators/current-user.decorator';
 
@@ -17,14 +29,11 @@ export class AuthController {
 
   @Post('register')
   @ApiOperation({
-    summary: 'Register a new user account for any role (CLIENT, DOER, SUPERVISOR, etc.)',
-    description: 'Enforces age 18+ gate (BR-027) and cross-surface identity uniqueness (BR-026).',
+    summary: 'Register a user account (supports quick registration with name, email, password)',
+    description: 'Enforces age 18+ gate (BR-027) when date of birth is provided, and cross-surface identity uniqueness (BR-026). Defaults role to CLIENT.',
   })
   @ApiResponse({ status: 201, description: 'User successfully registered' })
-  @ApiResponse({
-    status: 400,
-    description: 'Validation failed or cross-surface identity violation',
-  })
+  @ApiResponse({ status: 400, description: 'Validation failed or cross-surface identity violation' })
   async register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
@@ -32,21 +41,31 @@ export class AuthController {
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Login with email and password for any role',
-    description: 'Authenticates user and returns JWT access and refresh tokens.',
+    summary: 'Login with email and password',
+    description: 'Authenticates user and returns JWT tokens. Supports rememberMe and 2FA challenge detection.',
   })
-  @ApiResponse({ status: 200, description: 'Login successful' })
+  @ApiResponse({ status: 200, description: 'Login successful or 2FA required' })
   @ApiResponse({ status: 401, description: 'Invalid credentials or inactive account' })
   async login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Post('social')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Social login (Google / GitHub)',
+    description: 'Accepts provider and idToken to authenticate or register a client account.',
+  })
+  @ApiResponse({ status: 200, description: 'Social login successful' })
+  async socialLogin(@Body() dto: SocialLoginDto) {
+    return this.authService.socialLogin(dto);
   }
 
   @Post('request-code')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Request passwordless 6-digit verification OTP',
-    description:
-      'Returns identical success response regardless of account existence to prevent email enumeration (PRD 18.1).',
+    description: 'Returns identical success response regardless of account existence to prevent email enumeration (PRD 18.1).',
   })
   @ApiResponse({ status: 200, description: 'OTP request processed' })
   async requestCode(@Body() dto: RequestCodeDto) {
@@ -57,13 +76,59 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Verify 6-digit OTP code',
-    description:
-      'Logs user in if account exists, or confirms verified email to allow registration.',
+    description: 'Logs user in if account exists, or confirms verified email to allow registration.',
   })
   @ApiResponse({ status: 200, description: 'Code verified successfully' })
   @ApiResponse({ status: 400, description: 'Invalid or expired code' })
   async verifyCode(@Body() dto: VerifyCodeDto) {
     return this.authService.verifyCode(dto);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request password reset instructions' })
+  @ApiResponse({ status: 200, description: 'Instructions sent if account exists' })
+  async forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset password using reset token' })
+  @ApiResponse({ status: 200, description: 'Password reset successful' })
+  @ApiResponse({ status: 400, description: 'Invalid or expired reset token' })
+  async resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
+  }
+
+  @Post('2fa/setup')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Setup 2FA TOTP (Generate secret and QR code URL)' })
+  @ApiResponse({ status: 200, description: 'TOTP secret and QR URL generated' })
+  async setup2FA(@CurrentUser() user: JwtPayload) {
+    return this.authService.setup2FA(user.sub);
+  }
+
+  @Post('2fa/enable')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Enable 2FA by verifying code and receiving backup codes' })
+  @ApiResponse({ status: 200, description: '2FA enabled and backup codes returned' })
+  @ApiResponse({ status: 400, description: 'Invalid verification code' })
+  async enable2FA(@CurrentUser() user: JwtPayload, @Body() dto: TwoFactorEnableDto) {
+    return this.authService.enable2FA(user.sub, dto);
+  }
+
+  @Post('2fa/validate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Validate 2FA code during login challenge' })
+  @ApiResponse({ status: 200, description: '2FA challenge completed, tokens issued' })
+  @ApiResponse({ status: 401, description: 'Invalid 2FA code' })
+  async validate2FA(@Body() dto: TwoFactorValidateDto) {
+    return this.authService.validate2FA(dto);
   }
 
   @Post('check-identity')

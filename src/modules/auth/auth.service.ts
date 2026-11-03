@@ -1,4 +1,10 @@
-import { Injectable, BadRequestException, UnauthorizedException, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  UnauthorizedException,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../../database/prisma/prisma.service';
@@ -8,9 +14,14 @@ import { RequestCodeDto } from './dto/request-code.dto';
 import { VerifyCodeDto } from './dto/verify-code.dto';
 import { CheckIdentityDto } from './dto/check-identity.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
+import { SocialLoginDto } from './dto/social-login.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { TwoFactorEnableDto, TwoFactorValidateDto } from './dto/two-factor.dto';
 import { Role, UserStatus, OtpPurpose, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { randomBytes } from 'crypto';
+import * as crypto from 'crypto';
+import { TotpUtil } from '../../common/utils/totp.util';
 
 @Injectable()
 export class AuthService {
@@ -23,35 +34,55 @@ export class AuthService {
   ) {}
 
   /**
-   * Register a new user for any role (CLIENT, DOER, SUPERVISOR, QQD, SUPPORT, ADMIN, FOUNDER)
+   * Register a user. Supports both full registration and quick-registration (name, email, password)
    */
   async register(dto: RegisterDto) {
-    // 1. Enforce BR-027: Age must be 18+
-    this.validateAge(dto.dateOfBirth, dto.role);
+    const role = dto.role || Role.CLIENT;
+
+    // 1. Enforce BR-027: Age must be 18+ if dateOfBirth is provided
+    if (dto.dateOfBirth) {
+      this.validateAge(dto.dateOfBirth, role);
+    }
 
     // 2. Enforce BR-026: Cross-surface identity uniqueness
-    await this.checkCrossSurfaceUniqueness(dto.email, dto.phoneE164, dto.role);
+    await this.checkCrossSurfaceUniqueness(dto.email, dto.phoneE164, role);
 
-    // 3. Hash password
+    // 3. Resolve names
+    const resolvedFullName = (dto.fullName || dto.name || '').trim();
+    let firstName = dto.firstName;
+    let lastName = dto.lastName;
+
+    if (!firstName && resolvedFullName) {
+      const parts = resolvedFullName.split(' ');
+      firstName = parts[0];
+      lastName = parts.slice(1).join(' ') || undefined;
+    }
+
+    // 4. Hash password
     const passwordHash = await bcrypt.hash(dto.password, 10);
 
-    // 4. Create user and role profile in a transaction
+    // 5. Create user and role profile in a transaction
     const user = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const newUser = await tx.user.create({
         data: {
           email: dto.email,
-          phoneE164: dto.phoneE164,
-          fullName: dto.fullName,
-          dateOfBirth: new Date(dto.dateOfBirth),
+          phoneE164: dto.phoneE164 || null,
+          fullName: resolvedFullName || null,
+          firstName: firstName || null,
+          lastName: lastName || null,
+          designation: dto.designation || null,
+          department: dto.department || null,
+          timezone: dto.timezone || 'Asia/Kolkata (IST +5:30)',
+          dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
           passwordHash,
-          role: dto.role,
+          role,
           status: UserStatus.ACTIVE,
         },
       });
 
       // Role-specific profile initialization
-      if (dto.role === Role.CLIENT) {
-        const referralCode = `AX-${randomBytes(3).toString('hex').toUpperCase()}`;
+      if (role === Role.CLIENT) {
+        const referralCode = `AX-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
         await tx.clientProfile.create({
           data: {
             userId: newUser.id,
@@ -63,7 +94,7 @@ export class AuthService {
             referralCode,
           },
         });
-      } else if (dto.role === Role.DOER) {
+      } else if (role === Role.DOER) {
         const doerCode = `R-${Math.floor(1000 + Math.random() * 9000)}`;
         await tx.doerProfile.create({
           data: {
@@ -96,12 +127,17 @@ export class AuthService {
       return newUser;
     });
 
-    // 5. Generate auth tokens
-    const tokens = await this.generateTokens(user);
+    const fullUser = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      include: { clientProfile: true, doerProfile: true },
+    });
+
+    // 6. Generate auth tokens (default 30 days for registration)
+    const tokens = await this.generateTokens(user, true);
 
     return {
       message: 'Registration successful',
-      user: this.sanitizeUser(user),
+      user: this.sanitizeUser(fullUser || user),
       ...tokens,
     };
   }
@@ -140,10 +176,73 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const tokens = await this.generateTokens(user);
+    // 2FA Challenge: if enabled, do not issue full tokens yet
+    if (user.twoFactorEnabled) {
+      const tempToken = crypto.randomBytes(32).toString('hex');
+      return {
+        requires2FA: true,
+        tempToken,
+        email: user.email,
+        message: 'Two-factor authentication code required',
+      };
+    }
+
+    const rememberMe = dto.rememberMe !== false;
+    const tokens = await this.generateTokens(user, rememberMe);
 
     return {
       message: 'Login successful',
+      user: this.sanitizeUser(user),
+      ...tokens,
+    };
+  }
+
+  /**
+   * Social login (Google / GitHub)
+   */
+  async socialLogin(dto: SocialLoginDto) {
+    // In production, verify idToken with Google/GitHub auth libraries.
+    // For development, resolve email and create/find the client.
+    const email = dto.email || `social_${dto.provider}_${dto.idToken.slice(0, 10)}@assignx.com`;
+    const fullName = dto.name || (dto.provider === 'google' ? 'Google User' : 'GitHub User');
+
+    let user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { clientProfile: true, doerProfile: true },
+    });
+
+    if (!user) {
+      const parts = fullName.split(' ');
+      const referralCode = `AX-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+
+      user = await this.prisma.user.create({
+        data: {
+          email,
+          fullName,
+          firstName: parts[0] || fullName,
+          lastName: parts.slice(1).join(' ') || undefined,
+          role: Role.CLIENT,
+          status: UserStatus.ACTIVE,
+          clientProfile: {
+            create: {
+              referralCode,
+              currency: 'INR',
+              acquisitionSource: dto.provider,
+            },
+          },
+        },
+        include: { clientProfile: true, doerProfile: true },
+      });
+    }
+
+    if (user.status === UserStatus.SUSPENDED || user.status === UserStatus.REMOVED) {
+      throw new UnauthorizedException('This account has been suspended or removed.');
+    }
+
+    const tokens = await this.generateTokens(user, true);
+
+    return {
+      message: 'Social login successful',
       user: this.sanitizeUser(user),
       ...tokens,
     };
@@ -228,7 +327,7 @@ export class AuthService {
       if (user.status !== UserStatus.ACTIVE) {
         throw new UnauthorizedException('Account is not active or has been suspended.');
       }
-      const tokens = await this.generateTokens(user);
+      const tokens = await this.generateTokens(user, true);
       return {
         verified: true,
         userExists: true,
@@ -242,6 +341,175 @@ export class AuthService {
       userExists: false,
       email: dto.email,
       message: 'Email verified. Please complete your registration.',
+    };
+  }
+
+  /**
+   * Request password reset token
+   */
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const user = await this.prisma.user.findUnique({ where: { email: dto.email } });
+
+    if (user) {
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      await this.prisma.passwordResetToken.create({
+        data: {
+          email: user.email,
+          tokenHash,
+          expiresAt,
+        },
+      });
+
+      this.logger.log(`[AUTH-DEV] Password reset link for ${dto.email}: token=${rawToken}`);
+    }
+
+    return {
+      success: true,
+      message: 'If that email address is in our database, we have sent instructions to reset your password.',
+    };
+  }
+
+  /**
+   * Reset password using reset token
+   */
+  async resetPassword(dto: ResetPasswordDto) {
+    const tokenHash = crypto.createHash('sha256').update(dto.token).digest('hex');
+
+    const resetRecord = await this.prisma.passwordResetToken.findFirst({
+      where: {
+        tokenHash,
+        usedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    if (!resetRecord) {
+      throw new BadRequestException('Password reset token is invalid or has expired.');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, 10);
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { email: resetRecord.email },
+        data: { passwordHash },
+      }),
+      this.prisma.passwordResetToken.update({
+        where: { id: resetRecord.id },
+        data: { usedAt: new Date() },
+      }),
+    ]);
+
+    return {
+      success: true,
+      message: 'Password has been reset successfully. You may now log in with your new password.',
+    };
+  }
+
+  /**
+   * 2FA Step 1: Setup TOTP Secret (Authenticated)
+   */
+  async setup2FA(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) throw new NotFoundException('User not found');
+
+    const secret = TotpUtil.generateSecret(20);
+    const otpAuthUrl = `otpauth://totp/AssignX:${encodeURIComponent(user.email)}?secret=${secret}&issuer=AssignX`;
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(otpAuthUrl)}`;
+
+    // Save secret temporarily until enabled
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { twoFactorSecret: secret },
+    });
+
+    return {
+      secret,
+      otpAuthUrl,
+      qrCodeUrl,
+    };
+  }
+
+  /**
+   * 2FA Step 2: Enable TOTP with Verification Code (Authenticated)
+   */
+  async enable2FA(userId: string, dto: TwoFactorEnableDto) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || !user.twoFactorSecret) {
+      throw new BadRequestException('2FA setup has not been initiated. Call /auth/2fa/setup first.');
+    }
+
+    const isValid = TotpUtil.verify(user.twoFactorSecret, dto.code);
+    if (!isValid) {
+      throw new BadRequestException('Invalid authentication code.');
+    }
+
+    // Generate 8 random backup codes
+    const backupCodes = Array.from({ length: 8 }, () =>
+      crypto.randomBytes(4).toString('hex').toUpperCase(),
+    );
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        twoFactorEnabled: true,
+        twoFactorBackupCodes: backupCodes,
+      },
+    });
+
+    return {
+      success: true,
+      message: 'Two-factor authentication enabled successfully.',
+      backupCodes,
+    };
+  }
+
+  /**
+   * 2FA Step 3: Validate code during login
+   */
+  async validate2FA(dto: TwoFactorValidateDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+      include: { clientProfile: true, doerProfile: true },
+    });
+
+    if (!user || !user.twoFactorEnabled) {
+      throw new BadRequestException('Two-factor authentication is not enabled for this account.');
+    }
+
+    let isMatch = false;
+
+    // Check TOTP code
+    if (user.twoFactorSecret && TotpUtil.verify(user.twoFactorSecret, dto.code)) {
+      isMatch = true;
+    }
+
+    // Or check backup code
+    if (!isMatch && user.twoFactorBackupCodes && user.twoFactorBackupCodes.includes(dto.code.toUpperCase())) {
+      isMatch = true;
+      // Consume backup code
+      const remainingCodes = user.twoFactorBackupCodes.filter(
+        (c) => c !== dto.code.toUpperCase(),
+      );
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { twoFactorBackupCodes: remainingCodes },
+      });
+    }
+
+    if (!isMatch) {
+      throw new UnauthorizedException('Invalid two-factor authentication code or backup code.');
+    }
+
+    const tokens = await this.generateTokens(user, true);
+
+    return {
+      message: '2FA authentication successful',
+      user: this.sanitizeUser(user),
+      ...tokens,
     };
   }
 
@@ -299,7 +567,7 @@ export class AuthService {
         sub: tokenRecord.user.id,
         email: tokenRecord.user.email,
         role: tokenRecord.user.role,
-        fullName: tokenRecord.user.fullName,
+        fullName: tokenRecord.user.fullName || '',
       },
       {
         secret: this.configService.get<string>('JWT_SECRET', 'super-secret-assignx-jwt-key-2026'),
@@ -362,11 +630,18 @@ export class AuthService {
     }
   }
 
-  private async checkCrossSurfaceUniqueness(email: string, phoneE164: string, attemptedRole: Role) {
+  private async checkCrossSurfaceUniqueness(
+    email: string,
+    phoneE164: string | undefined,
+    attemptedRole: Role,
+  ) {
+    const orConditions: Prisma.UserWhereInput[] = [{ email }];
+    if (phoneE164) {
+      orConditions.push({ phoneE164 });
+    }
+
     const existing = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ email }, { phoneE164 }],
-      },
+      where: { OR: orConditions },
     });
 
     if (existing) {
@@ -380,7 +655,7 @@ export class AuthService {
         }
       }
 
-      if (existing.phoneE164 === phoneE164) {
+      if (phoneE164 && existing.phoneE164 === phoneE164) {
         throw new BadRequestException(
           'This phone number is already registered on our platform. Please use a different phone number, or contact support if you think this is a mistake.',
         );
@@ -388,7 +663,10 @@ export class AuthService {
     }
   }
 
-  private async generateTokens(user: { id: string; email: string; role: Role; fullName?: string | null }) {
+  private async generateTokens(
+    user: { id: string; email: string; role: Role; fullName?: string | null },
+    rememberMe = true,
+  ) {
     const payload = {
       sub: user.id,
       email: user.email,
@@ -406,8 +684,9 @@ export class AuthService {
       expiresIn: '1d',
     });
 
-    const refreshToken = randomBytes(40).toString('hex');
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000); // 30 days
+    const refreshToken = crypto.randomBytes(40).toString('hex');
+    const days = rememberMe ? 30 : 1;
+    const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
     await this.prisma.refreshToken.create({
       data: {
@@ -428,11 +707,19 @@ export class AuthService {
   private sanitizeUser(user: Record<string, any>) {
     const safeUser = { ...user };
     delete safeUser.passwordHash;
+    delete safeUser.twoFactorSecret;
+    delete safeUser.twoFactorBackupCodes;
+
+    if (!safeUser.name) {
+      safeUser.name = safeUser.fullName || `${safeUser.firstName || ''} ${safeUser.lastName || ''}`.trim() || safeUser.email;
+    }
+
     if (safeUser.doerProfile && typeof safeUser.doerProfile === 'object') {
       const safeDoer = { ...safeUser.doerProfile };
       delete safeDoer.payoutDetailsEncrypted;
       safeUser.doerProfile = safeDoer;
     }
+
     return safeUser;
   }
 }
