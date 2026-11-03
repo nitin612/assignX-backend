@@ -1,0 +1,113 @@
+import { ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import { GlobalExceptionFilter } from './global-exception.filter';
+
+describe('GlobalExceptionFilter', () => {
+  let filter: GlobalExceptionFilter;
+  let mockResponse: {
+    status: jest.Mock;
+    json: jest.Mock;
+  };
+  let mockRequest: {
+    url: string;
+    headers: Record<string, string>;
+  };
+  let mockHost: ArgumentsHost;
+
+  beforeEach(() => {
+    filter = new GlobalExceptionFilter();
+
+    mockResponse = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn().mockReturnThis(),
+    };
+
+    mockRequest = {
+      url: '/api/v1/test',
+      headers: { 'x-request-id': 'test-request-id' },
+    };
+
+    mockHost = {
+      switchToHttp: () => ({
+        getResponse: () => mockResponse,
+        getRequest: () => mockRequest,
+      }),
+    } as unknown as ArgumentsHost;
+  });
+
+  it('should handle HttpException', () => {
+    const exception = new HttpException('Not found', HttpStatus.NOT_FOUND);
+
+    filter.catch(exception, mockHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.NOT_FOUND);
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 404,
+        message: 'Not found',
+        path: '/api/v1/test',
+        requestId: 'test-request-id',
+      }),
+    );
+  });
+
+  it('should handle HttpException with object response (validation errors)', () => {
+    const exception = new HttpException(
+      {
+        statusCode: 400,
+        message: ['field must not be empty', 'field2 is required'],
+        error: 'Bad Request',
+      },
+      HttpStatus.BAD_REQUEST,
+    );
+
+    filter.catch(exception, mockHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.BAD_REQUEST);
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 400,
+        message: 'field must not be empty; field2 is required',
+      }),
+    );
+  });
+
+  it('should handle unknown errors without exposing internals', () => {
+    const exception = new Error('Internal database deadlock');
+
+    filter.catch(exception, mockHost);
+
+    expect(mockResponse.status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
+    expect(mockResponse.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        statusCode: 500,
+        message: 'An unexpected error occurred',
+        error: 'INTERNAL_SERVER_ERROR',
+      }),
+    );
+    // Must NOT expose the actual error message
+    const jsonArg = mockResponse.json.mock.calls[0][0];
+    expect(jsonArg.message).not.toContain('deadlock');
+  });
+
+  it('should include requestId when present', () => {
+    const exception = new HttpException('Test', HttpStatus.BAD_REQUEST);
+
+    filter.catch(exception, mockHost);
+
+    const jsonArg = mockResponse.json.mock.calls[0][0];
+    expect(jsonArg.requestId).toBe('test-request-id');
+  });
+
+  it('should include timestamp in ISO format', () => {
+    const exception = new HttpException('Test', HttpStatus.BAD_REQUEST);
+
+    filter.catch(exception, mockHost);
+
+    const jsonArg = mockResponse.json.mock.calls[0][0];
+    expect(jsonArg.timestamp).toBeDefined();
+    expect(() => new Date(jsonArg.timestamp)).not.toThrow();
+  });
+});

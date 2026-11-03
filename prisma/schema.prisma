@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CLIENT
+  DOER
+  SUPERVISOR
+  QQD
+  SUPPORT
+  ADMIN
+  FOUNDER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum ClientSegment {
+  INDIVIDUAL
+  BUSINESS
+  AGENCY
+  OTHER
+}
+
+enum ExperienceTier {
+  NEW
+  INTERMEDIATE
+  EXPERIENCED
+  EXPERT
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  SUBMITTED
+  VERIFIED
+  REJECTED
+}
+
+enum PayoutMethod {
+  BANK
+  UPI
+}
+
+enum AvailabilityStatus {
+  AVAILABLE
+  BUSY
+  AWAY
+}
+
+enum OtpPurpose {
+  LOGIN
+  REGISTER
+  VERIFY_EMAIL
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  role         Role
+  email        String     @unique
+  phoneE164    String     @unique @map("phone_e164")
+  fullName     String     @map("full_name")
+  dateOfBirth  DateTime   @map("date_of_birth") @db.Date
+  passwordHash String?    @map("password_hash")
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  deletedAt    DateTime?  @map("deleted_at")
+
+  clientProfile ClientProfile?
+  doerProfile   DoerProfile?
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model ClientProfile {
+  id                String         @id @default(uuid()) @db.Uuid
+  userId            String         @unique @map("user_id") @db.Uuid
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  segment           ClientSegment?
+  businessName      String?        @map("business_name")
+  gstin             String?
+  currency          String         @default("INR")
+  acquisitionSource String?        @map("acquisition_source")
+  whatsappOptIn     Boolean        @default(true) @map("whatsapp_opt_in")
+  notifyEmail       Boolean        @default(true) @map("notify_email")
+  notifyPush        Boolean        @default(false) @map("notify_push")
+  creditBalanceInr  Int            @default(0) @map("credit_balance_inr")
+  referralCode      String         @unique @map("referral_code")
+  referredBy        String?        @map("referred_by") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at")
+  updatedAt         DateTime       @updatedAt @map("updated_at")
+
+  @@map("client_profiles")
+}
+
+model DoerProfile {
+  id                     String             @id @default(uuid()) @db.Uuid
+  userId                 String             @unique @map("user_id") @db.Uuid
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  doerCode               String             @unique @map("doer_code")
+  fields                 String[]
+  subCategories          String[]           @map("sub_categories")
+  experienceTier         ExperienceTier     @default(NEW) @map("experience_tier")
+  yearsExperience        Int?               @map("years_experience")
+  portfolioItems         Json               @default("[]") @map("portfolio_items")
+  verificationStatus     VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  verifiedAt             DateTime?          @map("verified_at")
+  verifiedBy             String?            @map("verified_by") @db.Uuid
+  panHash                String?            @map("pan_hash")
+  payoutMethod           PayoutMethod?      @map("payout_method")
+  payoutDetailsEncrypted String?            @map("payout_details_encrypted")
+  level                  Int                @default(1)
+  projectsCompleted      Int                @default(0) @map("projects_completed")
+  averageRating          Decimal?           @map("average_rating") @db.Decimal(3, 2)
+  availability           AvailabilityStatus @default(AVAILABLE)
+  activeProjectCount     Int                @default(0) @map("active_project_count")
+  balanceAvailableInr    Int                @default(0) @map("balance_available_inr")
+  balancePendingInr      Int                @default(0) @map("balance_pending_inr")
+  fyPaidTotalInr         Int                @default(0) @map("fy_paid_total_inr")
+  termsAcceptedVersion   String?            @map("terms_accepted_version")
+  termsAcceptedAt        DateTime?          @map("terms_accepted_at")
+  createdAt              DateTime           @default(now()) @map("created_at")
+  updatedAt              DateTime           @updatedAt @map("updated_at")
+
+  @@map("doer_profiles")
+}
+
+model Otp {
+  id         String     @id @default(uuid()) @db.Uuid
+  email      String
+  codeHash   String     @map("code_hash")
+  purpose    OtpPurpose @default(LOGIN)
+  expiresAt  DateTime   @map("expires_at")
+  attempts   Int        @default(0)
+  consumedAt DateTime?  @map("consumed_at")
+  createdAt  DateTime   @default(now()) @map("created_at")
+
+  @@index([email, purpose])
+  @@map("otps")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  isRevoked Boolean  @default(false) @map("is_revoked")
+  userAgent String?  @map("user_agent")
+  ipAddress String?  @map("ip_address")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("refresh_tokens")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  role       String?
+  action     String
+  targetType String   @map("target_type")
+  targetId   String?  @map("target_id")
+  beforeJson Json?    @map("before_json")
+  afterJson  Json?    @map("after_json")
+  ip         String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("audit_logs")
+}

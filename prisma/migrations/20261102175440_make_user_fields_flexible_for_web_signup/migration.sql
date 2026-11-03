@@ -1,0 +1,7 @@
+-- AlterEnum
+ALTER TYPE "OtpPurpose" ADD VALUE 'DOLANCER_SIGNUP';
+
+-- AlterTable
+ALTER TABLE "users" ALTER COLUMN "phone_e164" DROP NOT NULL,
+ALTER COLUMN "full_name" DROP NOT NULL,
+ALTER COLUMN "date_of_birth" DROP NOT NULL;
