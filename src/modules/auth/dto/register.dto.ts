@@ -1,7 +1,7 @@
 import {
   IsEmail,
   IsEnum,
-  IsNotEmpty,
+  IsIn,
   IsOptional,
   IsString,
   MinLength,
@@ -15,6 +15,7 @@ import {
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Role, ClientSegment, ExperienceTier } from '@prisma/client';
+import { PUBLIC_SIGNUP_ROLES } from '../auth.constants';
 
 export class RegisterDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -67,14 +68,15 @@ export class RegisterDto {
   dateOfBirth?: string;
 
   @ApiPropertyOptional({
-    enum: Role,
+    enum: PUBLIC_SIGNUP_ROLES,
     default: Role.CLIENT,
     example: Role.CLIENT,
-    description: 'Role of the user (defaults to CLIENT)',
+    description:
+      'Role of the user (defaults to CLIENT). Internal roles are appointed from AdminX and can never be self-assigned.',
   })
   @IsOptional()
-  @IsEnum(Role, {
-    message: `Role must be one of: ${Object.values(Role).join(', ')}`,
+  @IsIn(PUBLIC_SIGNUP_ROLES, {
+    message: `Role must be one of: ${PUBLIC_SIGNUP_ROLES.join(', ')}`,
   })
   role?: Role;
 

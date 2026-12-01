@@ -17,6 +17,18 @@ module.exports = {
   },
   ignorePatterns: ['.eslintrc.js', 'dist/', 'node_modules/'],
   rules: {
+    // Raw SQL must use Prisma tagged templates (parameterised); the *Unsafe variants allow SQL injection.
+    'no-restricted-properties': [
+      'error',
+      {
+        property: '$queryRawUnsafe',
+        message: 'Use the $queryRaw tagged template (parameterised) instead.',
+      },
+      {
+        property: '$executeRawUnsafe',
+        message: 'Use the $executeRaw tagged template (parameterised) instead.',
+      },
+    ],
     '@typescript-eslint/interface-name-prefix': 'off',
     '@typescript-eslint/explicit-function-return-type': 'off',
     '@typescript-eslint/explicit-module-boundary-types': 'off',

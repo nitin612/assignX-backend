@@ -31,7 +31,7 @@ export class UsersService {
 
     if (!user) throw new NotFoundException('User not found');
 
-    const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = user;
+    const safeUser = this.toSafeUser(user);
 
     return {
       ...safeUser,
@@ -77,12 +77,33 @@ export class UsersService {
       },
     });
 
-    const { passwordHash, twoFactorSecret, twoFactorBackupCodes, ...safeUser } = updated;
     return {
       success: true,
       message: 'Personal information updated successfully',
-      user: safeUser,
+      user: this.toSafeUser(updated),
     };
+  }
+
+  /**
+   * Allowlist-style removal of credential / internal-only fields from a user entity
+   * (including the nested doer profile). Never return a raw Prisma user.
+   */
+  private toSafeUser<T extends Record<string, any>>(
+    user: T,
+  ): Omit<T, 'passwordHash' | 'twoFactorSecret' | 'twoFactorBackupCodes'> {
+    const safeUser: Record<string, any> = { ...user };
+    delete safeUser.passwordHash;
+    delete safeUser.twoFactorSecret;
+    delete safeUser.twoFactorBackupCodes;
+
+    if (safeUser.doerProfile && typeof safeUser.doerProfile === 'object') {
+      const safeDoer = { ...safeUser.doerProfile };
+      delete safeDoer.payoutDetailsEncrypted;
+      delete safeDoer.panHash;
+      safeUser.doerProfile = safeDoer;
+    }
+
+    return safeUser as Omit<T, 'passwordHash' | 'twoFactorSecret' | 'twoFactorBackupCodes'>;
   }
 
   /**

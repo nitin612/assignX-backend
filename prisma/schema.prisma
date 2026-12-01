@@ -60,6 +60,7 @@ enum OtpPurpose {
   REGISTER
   VERIFY_EMAIL
   DOLANCER_SIGNUP
+  TWO_FACTOR_CHALLENGE
 }
 
 model User {

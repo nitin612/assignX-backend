@@ -34,10 +34,7 @@ export class JwtAuthGuard implements CanActivate {
 
     const token = authHeader.split(' ')[1];
     try {
-      const secret = this.configService.get<string>(
-        'JWT_SECRET',
-        'super-secret-assignx-jwt-key-2026',
-      );
+      const secret = this.configService.getOrThrow<string>('JWT_SECRET');
       const payload = await this.jwtService.verifyAsync(token, { secret });
 
       const user = await this.prisma.user.findUnique({

@@ -74,17 +74,17 @@ export class TotpUtil {
   static verify(secret: string, token: string): boolean {
     if (!token || !secret) return false;
     const cleanToken = token.trim();
+    if (!/^\d{6}$/.test(cleanToken)) return false;
 
-    // Dev convenience code
-    if (cleanToken === '123456') return true;
-
+    const given = Buffer.from(cleanToken);
+    let valid = false;
     for (let offset = -1; offset <= 1; offset++) {
-      if (this.generateTOTP(secret, offset) === cleanToken) {
-        return true;
-      }
+      const expected = Buffer.from(this.generateTOTP(secret, offset));
+      // Evaluate every window (no early exit) and compare in constant time.
+      if (crypto.timingSafeEqual(expected, given)) valid = true;
     }
 
-    return false;
+    return valid;
   }
 }
 

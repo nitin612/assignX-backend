@@ -7,6 +7,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
@@ -22,12 +23,16 @@ import { TwoFactorEnableDto, TwoFactorValidateDto } from './dto/two-factor.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CurrentUser, JwtPayload } from './decorators/current-user.decorator';
 
+// Brute-force protection (NFR-019, PAY-00 P8): a moderate ceiling for the whole controller,
+// tightened below for credential / OTP endpoints. Limits are per client IP.
+@Throttle({ default: { limit: 30, ttl: 60_000 } })
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
     summary: 'Register a user account (supports quick registration with name, email, password)',
     description: 'Enforces age 18+ gate (BR-027) when date of birth is provided, and cross-surface identity uniqueness (BR-026). Defaults role to CLIENT.',
@@ -39,6 +44,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Login with email and password',
@@ -51,6 +57,7 @@ export class AuthController {
   }
 
   @Post('social')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Social login (Google / GitHub)',
@@ -62,6 +69,7 @@ export class AuthController {
   }
 
   @Post('request-code')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Request passwordless 6-digit verification OTP',
@@ -73,6 +81,7 @@ export class AuthController {
   }
 
   @Post('verify-code')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Verify 6-digit OTP code',
@@ -85,6 +94,7 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request password reset instructions' })
   @ApiResponse({ status: 200, description: 'Instructions sent if account exists' })
@@ -93,6 +103,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password using reset token' })
   @ApiResponse({ status: 200, description: 'Password reset successful' })
@@ -123,6 +134,7 @@ export class AuthController {
   }
 
   @Post('2fa/validate')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Validate 2FA code during login challenge' })
   @ApiResponse({ status: 200, description: '2FA challenge completed, tokens issued' })

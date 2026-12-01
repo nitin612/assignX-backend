@@ -51,6 +51,26 @@ describe('AppController (e2e)', () => {
     });
   });
 
+  describe('rate limiting (PAY-00 P8)', () => {
+    it('returns 429 after too many login attempts from one client', async () => {
+      const statuses: number[] = [];
+      for (let i = 0; i < 7; i++) {
+        const res = await request(app.getHttpServer())
+          .post('/api/v1/auth/login')
+          .send({ email: 'nobody@example.com', password: 'wrong-password' });
+        statuses.push(res.status);
+      }
+      expect(statuses.slice(0, 5)).not.toContain(429);
+      expect(statuses[6]).toBe(429);
+    });
+
+    it('does not throttle health probes', async () => {
+      for (let i = 0; i < 10; i++) {
+        await request(app.getHttpServer()).get('/api/v1/health').expect(200);
+      }
+    });
+  });
+
   describe('/api/v1/unknown (GET)', () => {
     it('should return 404 for unknown routes', () => {
       return request(app.getHttpServer())

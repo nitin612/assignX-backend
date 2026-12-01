@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -9,7 +10,8 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  // rawBody keeps the exact request bytes, required to verify webhook HMAC signatures (PAY-08).
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
 
   const configService = app.get(ConfigService);
   const port = configService.get<number>('port', 3000);
@@ -17,6 +19,12 @@ async function bootstrap() {
   const corsOrigins = configService.get<string[]>('cors.origins', ['http://localhost:3000']);
   const swaggerEnabled = configService.get<boolean>('swagger.enabled', false);
   const nodeEnv = configService.get<string>('nodeEnv', 'development');
+
+  // Trust N reverse-proxy hops so req.ip (and therefore rate limiting) is the real client IP.
+  const trustProxy = configService.get<number>('trustProxy', 0);
+  if (trustProxy > 0) {
+    app.set('trust proxy', trustProxy);
+  }
 
   // Global prefix
   app.setGlobalPrefix(apiPrefix);

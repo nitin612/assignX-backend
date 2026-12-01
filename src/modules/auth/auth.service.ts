@@ -4,6 +4,7 @@ import {
   UnauthorizedException,
   Logger,
   NotFoundException,
+  NotImplementedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -22,6 +23,11 @@ import { Role, UserStatus, OtpPurpose, Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { TotpUtil } from '../../common/utils/totp.util';
+import {
+  PUBLIC_SIGNUP_ROLES,
+  TWO_FACTOR_CHALLENGE_TTL_MS,
+  TWO_FACTOR_MAX_ATTEMPTS,
+} from './auth.constants';
 
 @Injectable()
 export class AuthService {
@@ -38,6 +44,12 @@ export class AuthService {
    */
   async register(dto: RegisterDto) {
     const role = dto.role || Role.CLIENT;
+
+    // Public signup may only create CLIENT or DOER accounts. Internal roles are appointed
+    // from AdminX (PRD FR-AX-003) and must never be self-assignable.
+    if (!PUBLIC_SIGNUP_ROLES.includes(role)) {
+      throw new BadRequestException('Invalid role for registration.');
+    }
 
     // 1. Enforce BR-027: Age must be 18+ if dateOfBirth is provided
     if (dto.dateOfBirth) {
@@ -179,6 +191,14 @@ export class AuthService {
     // 2FA Challenge: if enabled, do not issue full tokens yet
     if (user.twoFactorEnabled) {
       const tempToken = crypto.randomBytes(32).toString('hex');
+      await this.prisma.otp.create({
+        data: {
+          email: user.email,
+          codeHash: this.sha256(tempToken),
+          purpose: OtpPurpose.TWO_FACTOR_CHALLENGE,
+          expiresAt: new Date(Date.now() + TWO_FACTOR_CHALLENGE_TTL_MS),
+        },
+      });
       return {
         requires2FA: true,
         tempToken,
@@ -198,54 +218,12 @@ export class AuthService {
   }
 
   /**
-   * Social login (Google / GitHub)
+   * Social login (Google / GitHub).
+   * Disabled until provider ID tokens are verified server-side: the previous implementation
+   * trusted the caller-supplied email, which allowed logging in as any address.
    */
-  async socialLogin(dto: SocialLoginDto) {
-    // In production, verify idToken with Google/GitHub auth libraries.
-    // For development, resolve email and create/find the client.
-    const email = dto.email || `social_${dto.provider}_${dto.idToken.slice(0, 10)}@assignx.com`;
-    const fullName = dto.name || (dto.provider === 'google' ? 'Google User' : 'GitHub User');
-
-    let user = await this.prisma.user.findUnique({
-      where: { email },
-      include: { clientProfile: true, doerProfile: true },
-    });
-
-    if (!user) {
-      const parts = fullName.split(' ');
-      const referralCode = `AX-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-
-      user = await this.prisma.user.create({
-        data: {
-          email,
-          fullName,
-          firstName: parts[0] || fullName,
-          lastName: parts.slice(1).join(' ') || undefined,
-          role: Role.CLIENT,
-          status: UserStatus.ACTIVE,
-          clientProfile: {
-            create: {
-              referralCode,
-              currency: 'INR',
-              acquisitionSource: dto.provider,
-            },
-          },
-        },
-        include: { clientProfile: true, doerProfile: true },
-      });
-    }
-
-    if (user.status === UserStatus.SUSPENDED || user.status === UserStatus.REMOVED) {
-      throw new UnauthorizedException('This account has been suspended or removed.');
-    }
-
-    const tokens = await this.generateTokens(user, true);
-
-    return {
-      message: 'Social login successful',
-      user: this.sanitizeUser(user),
-      ...tokens,
-    };
+  async socialLogin(_dto: SocialLoginDto): Promise<never> {
+    throw new NotImplementedException('Social login is not available yet.');
   }
 
   /**
@@ -253,7 +231,7 @@ export class AuthService {
    */
   async requestCode(dto: RequestCodeDto) {
     const purpose = dto.purpose || OtpPurpose.LOGIN;
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    const code = crypto.randomInt(100000, 1000000).toString();
     const codeHash = await bcrypt.hash(code, 6);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
@@ -468,40 +446,70 @@ export class AuthService {
   }
 
   /**
-   * 2FA Step 3: Validate code during login
+   * 2FA Step 3: Validate code during login.
+   * Requires the single-use challenge token issued by login() after a correct password.
    */
   async validate2FA(dto: TwoFactorValidateDto) {
+    const invalid = () => new UnauthorizedException('Invalid or expired two-factor challenge.');
+
+    const challenge = await this.prisma.otp.findFirst({
+      where: {
+        email: dto.email,
+        purpose: OtpPurpose.TWO_FACTOR_CHALLENGE,
+        codeHash: this.sha256(dto.tempToken),
+        consumedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+    });
+
+    if (!challenge || challenge.attempts >= TWO_FACTOR_MAX_ATTEMPTS) {
+      throw invalid();
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
       include: { clientProfile: true, doerProfile: true },
     });
 
-    if (!user || !user.twoFactorEnabled) {
-      throw new BadRequestException('Two-factor authentication is not enabled for this account.');
+    if (!user || !user.twoFactorEnabled || user.status !== UserStatus.ACTIVE) {
+      throw invalid();
     }
 
+    const code = dto.code.trim();
     let isMatch = false;
+    let usedBackupCode = false;
 
-    // Check TOTP code
-    if (user.twoFactorSecret && TotpUtil.verify(user.twoFactorSecret, dto.code)) {
+    if (user.twoFactorSecret && TotpUtil.verify(user.twoFactorSecret, code)) {
       isMatch = true;
-    }
-
-    // Or check backup code
-    if (!isMatch && user.twoFactorBackupCodes && user.twoFactorBackupCodes.includes(dto.code.toUpperCase())) {
+    } else if (user.twoFactorBackupCodes?.includes(code.toUpperCase())) {
       isMatch = true;
-      // Consume backup code
-      const remainingCodes = user.twoFactorBackupCodes.filter(
-        (c) => c !== dto.code.toUpperCase(),
-      );
-      await this.prisma.user.update({
-        where: { id: user.id },
-        data: { twoFactorBackupCodes: remainingCodes },
-      });
+      usedBackupCode = true;
     }
 
     if (!isMatch) {
+      await this.prisma.otp.update({
+        where: { id: challenge.id },
+        data: { attempts: { increment: 1 } },
+      });
       throw new UnauthorizedException('Invalid two-factor authentication code or backup code.');
+    }
+
+    // Consume the challenge atomically so it can never be replayed.
+    const consumed = await this.prisma.otp.updateMany({
+      where: { id: challenge.id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    if (consumed.count !== 1) {
+      throw invalid();
+    }
+
+    if (usedBackupCode) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: {
+          twoFactorBackupCodes: user.twoFactorBackupCodes.filter((c) => c !== code.toUpperCase()),
+        },
+      });
     }
 
     const tokens = await this.generateTokens(user, true);
@@ -550,7 +558,7 @@ export class AuthService {
    */
   async refreshToken(dto: RefreshTokenDto) {
     const tokenRecord = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash: dto.refreshToken },
+      where: { tokenHash: this.sha256(dto.refreshToken) },
       include: { user: true },
     });
 
@@ -570,7 +578,7 @@ export class AuthService {
         fullName: tokenRecord.user.fullName || '',
       },
       {
-        secret: this.configService.get<string>('JWT_SECRET', 'super-secret-assignx-jwt-key-2026'),
+        secret: this.configService.getOrThrow<string>('JWT_SECRET'),
         expiresIn: '1d',
       },
     );
@@ -583,7 +591,7 @@ export class AuthService {
    */
   async logout(dto: RefreshTokenDto) {
     await this.prisma.refreshToken.updateMany({
-      where: { tokenHash: dto.refreshToken },
+      where: { tokenHash: this.sha256(dto.refreshToken) },
       data: { isRevoked: true },
     });
 
@@ -663,6 +671,11 @@ export class AuthService {
     }
   }
 
+  /** SHA-256 hex digest. Used for high-entropy random tokens (refresh / challenge), never passwords. */
+  private sha256(value: string): string {
+    return crypto.createHash('sha256').update(value).digest('hex');
+  }
+
   private async generateTokens(
     user: { id: string; email: string; role: Role; fullName?: string | null },
     rememberMe = true,
@@ -674,10 +687,7 @@ export class AuthService {
       fullName: user.fullName || '',
     };
 
-    const secret = this.configService.get<string>(
-      'JWT_SECRET',
-      'super-secret-assignx-jwt-key-2026',
-    );
+    const secret = this.configService.getOrThrow<string>('JWT_SECRET');
 
     const accessToken = await this.jwtService.signAsync(payload, {
       secret,
@@ -691,7 +701,7 @@ export class AuthService {
     await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
-        tokenHash: refreshToken,
+        tokenHash: this.sha256(refreshToken),
         expiresAt,
       },
     });
@@ -717,6 +727,7 @@ export class AuthService {
     if (safeUser.doerProfile && typeof safeUser.doerProfile === 'object') {
       const safeDoer = { ...safeUser.doerProfile };
       delete safeDoer.payoutDetailsEncrypted;
+      delete safeDoer.panHash;
       safeUser.doerProfile = safeDoer;
     }
 

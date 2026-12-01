@@ -17,7 +17,7 @@ describe('JwtAuthGuard', () => {
       getAllAndOverride: jest.fn(),
     };
     configService = {
-      get: jest.fn().mockReturnValue('test-secret'),
+      getOrThrow: jest.fn().mockReturnValue('test-secret'),
     };
     prisma = {
       user: {

@@ -33,6 +33,15 @@ services:
       LOG_LEVEL: debug
       CORS_ORIGINS: http://localhost:3000,http://localhost:5173
       SWAGGER_ENABLED: 'true'
+      # Secrets are read from your local .env (never commit it). Compose fails fast if one is missing.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:?set RAZORPAY_KEY_ID in .env}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:?set RAZORPAY_KEY_SECRET in .env}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:?set RAZORPAY_WEBHOOK_SECRET in .env}
+      RAZORPAY_ACCOUNT_ID: ${RAZORPAY_ACCOUNT_ID:?set RAZORPAY_ACCOUNT_ID in .env}
+      PAYMENTS_ENCRYPTION_KEY: ${PAYMENTS_ENCRYPTION_KEY:?set PAYMENTS_ENCRYPTION_KEY in .env}
+      PAYMENTS_ENCRYPTION_KEY_ID: ${PAYMENTS_ENCRYPTION_KEY_ID:-k1}
+      PAYMENTS_HMAC_PEPPER: ${PAYMENTS_HMAC_PEPPER:?set PAYMENTS_HMAC_PEPPER in .env}
     ports:
       - '3000:3000'
     restart: unless-stopped

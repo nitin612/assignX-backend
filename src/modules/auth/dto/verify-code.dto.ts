@@ -1,7 +1,8 @@
-import { IsEmail, IsNotEmpty, IsString, Length, IsOptional, IsEnum } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, Length, IsOptional, IsIn } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OtpPurpose } from '@prisma/client';
+import { PUBLIC_OTP_PURPOSES } from '../auth.constants';
 
 export class VerifyCodeDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -15,9 +16,9 @@ export class VerifyCodeDto {
   @Length(6, 6, { message: 'Code must be exactly 6 digits' })
   code: string;
 
-  @ApiPropertyOptional({ enum: OtpPurpose, default: OtpPurpose.LOGIN })
+  @ApiPropertyOptional({ enum: PUBLIC_OTP_PURPOSES, default: OtpPurpose.LOGIN })
   @IsOptional()
-  @IsEnum(OtpPurpose)
+  @IsIn(PUBLIC_OTP_PURPOSES)
   purpose?: OtpPurpose;
 }
 

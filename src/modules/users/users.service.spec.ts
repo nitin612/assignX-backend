@@ -79,6 +79,31 @@ describe('UsersService', () => {
   });
 
   describe('getMe', () => {
+    it('never returns credentials or payout secrets (PAY-00 P7)', async () => {
+      prisma.user.findUnique.mockResolvedValue({
+        ...mockUser,
+        twoFactorSecret: 'SECRET',
+        twoFactorBackupCodes: ['ABCD1234'],
+        doerProfile: {
+          doerCode: 'R-1042',
+          payoutDetailsEncrypted: 'ciphertext',
+          panHash: 'hash',
+          level: 1,
+        },
+      });
+
+      const result: any = await service.getMe('user-123');
+      const serialized = JSON.stringify(result);
+
+      expect(serialized).not.toContain('payoutDetailsEncrypted');
+      expect(serialized).not.toContain('ciphertext');
+      expect(serialized).not.toContain('panHash');
+      expect(serialized).not.toContain('passwordHash');
+      expect(serialized).not.toContain('twoFactorSecret');
+      expect(serialized).not.toContain('twoFactorBackupCodes');
+      expect(result.doerProfile.doerCode).toBe('R-1042');
+    });
+
     it('should return user profile with enterprise tier and account manager', async () => {
       prisma.user.findUnique.mockResolvedValue(mockUser);
 

@@ -1,7 +1,8 @@
-import { IsEmail, IsEnum, IsOptional } from 'class-validator';
+import { IsEmail, IsIn, IsOptional } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { OtpPurpose } from '@prisma/client';
+import { PUBLIC_OTP_PURPOSES } from '../auth.constants';
 
 export class RequestCodeDto {
   @ApiProperty({ example: 'user@example.com' })
@@ -9,9 +10,9 @@ export class RequestCodeDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   email: string;
 
-  @ApiPropertyOptional({ enum: OtpPurpose, default: OtpPurpose.LOGIN })
+  @ApiPropertyOptional({ enum: PUBLIC_OTP_PURPOSES, default: OtpPurpose.LOGIN })
   @IsOptional()
-  @IsEnum(OtpPurpose)
+  @IsIn(PUBLIC_OTP_PURPOSES)
   purpose?: OtpPurpose;
 }
 

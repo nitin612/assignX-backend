@@ -1854,8 +1854,8 @@ These details were written from general knowledge of Razorpay APIs and **must be
 
 | Task | Title | Priority | Status | PR |
 |---|---|---|---|---|
-| PAY-00 | Security prerequisites | P0 | ☐ Not started | |
-| PAY-01 | Config, env validation, raw body, throttling | P0 | ☐ | |
+| PAY-00 | Security prerequisites | P0 | ☑ Done (P8 rate limiting closed in PAY-01) | |
+| PAY-01 | Config, env validation, raw body, throttling | P0 | ☑ Done | |
 | PAY-02 | Money/FY/crypto primitives | P0 | ☐ | |
 | PAY-03 | Prisma schema & migration | P0 | ☐ | |
 | PAY-04 | Gateway wrapper | P0 | ☐ | |
