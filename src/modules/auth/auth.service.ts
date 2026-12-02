@@ -663,7 +663,7 @@ export class AuthService {
     }
   }
 
-  private async generateTokens(
+  public async generateTokens(
     user: { id: string; email: string; role: Role; fullName?: string | null },
     rememberMe = true,
   ) {

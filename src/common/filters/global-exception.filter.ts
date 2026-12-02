@@ -17,6 +17,7 @@ interface ErrorResponse {
   path: string;
   timestamp: string;
   requestId?: string;
+  retryAfter?: number;
 }
 
 @Catch()
@@ -30,6 +31,17 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const requestId = (request.headers['x-request-id'] as string) || undefined;
 
     const errorResponse = this.buildErrorResponse(exception, request.url, requestId);
+
+    // 429 responses carry a retry-after value (PRD §18.7)
+    if (exception instanceof HttpException && errorResponse.statusCode === HttpStatus.TOO_MANY_REQUESTS) {
+      const body = exception.getResponse();
+      const retryAfter =
+        typeof body === 'object' && body !== null ? (body as Record<string, unknown>).retryAfter : undefined;
+      if (typeof retryAfter === 'number') {
+        response.setHeader('Retry-After', String(retryAfter));
+        errorResponse.retryAfter = retryAfter;
+      }
+    }
 
     // Log unexpected errors with safe context
     if (errorResponse.statusCode >= 500) {

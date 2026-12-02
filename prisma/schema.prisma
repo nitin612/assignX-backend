@@ -62,64 +62,165 @@ enum OtpPurpose {
   DOLANCER_SIGNUP
 }
 
-model User {
-  id                    String     @id @default(uuid()) @db.Uuid
-  role                  Role       @default(CLIENT)
-  email                 String     @unique
-  phoneE164             String?    @unique @map("phone_e164")
-  fullName              String?    @map("full_name")
-  firstName             String?    @map("first_name")
-  lastName              String?    @map("last_name")
-  avatarUrl             String?    @map("avatar_url")
-  designation           String?
-  department            String?
-  timezone              String     @default("Asia/Kolkata (IST +5:30)")
-  dateOfBirth           DateTime?  @map("date_of_birth") @db.Date
-  passwordHash          String?    @map("password_hash")
-  status                UserStatus @default(ACTIVE)
-  twoFactorEnabled      Boolean    @default(false) @map("two_factor_enabled")
-  twoFactorSecret       String?    @map("two_factor_secret")
-  twoFactorBackupCodes  String[]   @default([]) @map("two_factor_backup_codes")
-  createdAt             DateTime   @default(now()) @map("created_at")
-  updatedAt             DateTime   @updatedAt @map("updated_at")
-  deletedAt             DateTime?  @map("deleted_at")
+enum WorkCategory {
+  WEBSITE_DEVELOPMENT
+  MOBILE_APP_DEVELOPMENT
+  UI_UX_DESIGN
+  VIDEO_EDITING
+  AI_AUTOMATION
+  GRAPHIC_DESIGN
+  DIGITAL_MARKETING
+  CONTENT_WRITING
+  OTHER
+}
 
-  clientProfile         ClientProfile?
-  doerProfile           DoerProfile?
-  refreshTokens         RefreshToken[]
-  auditLogs             AuditLog[]
-  paymentMethods        PaymentMethod[]
-  notifications         Notification[]
-  supportTickets        SupportTicket[]
+enum ProjectStatus {
+  DRAFT
+  UNDER_REVIEW
+  IN_PROGRESS
+  IN_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
+enum BudgetType {
+  FIXED
+  RANGE
+  ESTIMATE
+}
+
+enum TimelineType {
+  ASAP
+  DEADLINE
+  FLEXIBLE
+}
+
+// ============================================
+// Chat & moderation (PRD §13, §17.5-17.7)
+// ============================================
+
+enum ChatChannel {
+  CLIENT
+  INTERNAL
+}
+
+enum MessageSenderRole {
+  CLIENT
+  COORDINATOR
+  EXPERT
+  SUPPORT
+  SYSTEM
+}
+
+/// PENDING = persisted, awaiting screening verdict (invisible to recipients; fail-closed on crash)
+enum MessageState {
+  PENDING
+  DELIVERED
+  HELD
+  APPROVED
+  REMOVED
+}
+
+enum HeldReason {
+  CONTACT_DETAILS
+  IDENTITY_REVEAL
+  SCREENING_UNAVAILABLE
+}
+
+enum ProjectDoerStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+  EXPIRED
+  REMOVED
+  COMPLETED
+}
+
+enum LiabilityDecision {
+  NOT_AT_FAULT
+  PARTIAL
+  AT_FAULT
+}
+
+enum DoerPayoutStatus {
+  PENDING
+  RELEASED
+  WITHHELD
+  FAILED
+}
+
+enum AttachmentKind {
+  BRIEF
+  CHAT
+  SNAPSHOT
+  DELIVERABLE
+  QUALITY_REPORT
+  REVISION
+}
+
+model User {
+  id                   String     @id @default(uuid()) @db.Uuid
+  role                 Role       @default(CLIENT)
+  email                String     @unique
+  phoneE164            String?    @unique @map("phone_e164")
+  fullName             String?    @map("full_name")
+  firstName            String?    @map("first_name")
+  lastName             String?    @map("last_name")
+  avatarUrl            String?    @map("avatar_url")
+  designation          String?
+  department           String?
+  timezone             String     @default("Asia/Kolkata (IST +5:30)")
+  dateOfBirth          DateTime?  @map("date_of_birth") @db.Date
+  passwordHash         String?    @map("password_hash")
+  status               UserStatus @default(ACTIVE)
+  twoFactorEnabled     Boolean    @default(false) @map("two_factor_enabled")
+  twoFactorSecret      String?    @map("two_factor_secret")
+  twoFactorBackupCodes String[]   @default([]) @map("two_factor_backup_codes")
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @updatedAt @map("updated_at")
+  deletedAt            DateTime?  @map("deleted_at")
+
+  clientProfile      ClientProfile?
+  doerProfile        DoerProfile?
+  refreshTokens      RefreshToken[]
+  auditLogs          AuditLog[]
+  paymentMethods     PaymentMethod[]
+  notifications      Notification[]
+  supportTickets     SupportTicket[]
+  projects           Project[]       @relation("ClientProjects")
+  supervisorProfiles Supervisor[]
+  projectAssignments ProjectDoer[]
+  sentMessages       Message[]       @relation("MessageSender")
+  moderatedMessages  Message[]       @relation("MessageModerator")
 
   @@map("users")
 }
 
 model ClientProfile {
-  id                     String         @id @default(uuid()) @db.Uuid
-  userId                 String         @unique @map("user_id") @db.Uuid
-  user                   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  segment                ClientSegment?
-  businessName           String?        @map("business_name")
-  gstin                  String?
-  registeredAddress      String?        @map("registered_address")
-  city                   String?
-  country                String         @default("India")
-  website                String?
-  currency               String         @default("INR")
-  acquisitionSource      String?        @map("acquisition_source")
-  whatsappOptIn          Boolean        @default(true) @map("whatsapp_opt_in")
-  notifyEmail            Boolean        @default(true) @map("notify_email")
-  notifyPush             Boolean        @default(false) @map("notify_push")
-  milestoneNotify        Boolean        @default(true) @map("milestone_notify")
-  supervisorMessageNotify Boolean       @default(true) @map("supervisor_message_notify")
-  escrowInvoiceNotify    Boolean        @default(true) @map("escrow_invoice_notify")
-  weeklyDigestNotify     Boolean        @default(false) @map("weekly_digest_notify")
-  creditBalanceInr       Int            @default(0) @map("credit_balance_inr")
-  referralCode           String         @unique @map("referral_code")
-  referredBy             String?        @map("referred_by") @db.Uuid
-  createdAt              DateTime       @default(now()) @map("created_at")
-  updatedAt              DateTime       @updatedAt @map("updated_at")
+  id                      String         @id @default(uuid()) @db.Uuid
+  userId                  String         @unique @map("user_id") @db.Uuid
+  user                    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  segment                 ClientSegment?
+  businessName            String?        @map("business_name")
+  gstin                   String?
+  registeredAddress       String?        @map("registered_address")
+  city                    String?
+  country                 String         @default("India")
+  website                 String?
+  currency                String         @default("INR")
+  acquisitionSource       String?        @map("acquisition_source")
+  whatsappOptIn           Boolean        @default(true) @map("whatsapp_opt_in")
+  notifyEmail             Boolean        @default(true) @map("notify_email")
+  notifyPush              Boolean        @default(false) @map("notify_push")
+  milestoneNotify         Boolean        @default(true) @map("milestone_notify")
+  supervisorMessageNotify Boolean        @default(true) @map("supervisor_message_notify")
+  escrowInvoiceNotify     Boolean        @default(true) @map("escrow_invoice_notify")
+  weeklyDigestNotify      Boolean        @default(false) @map("weekly_digest_notify")
+  creditBalanceInr        Int            @default(0) @map("credit_balance_inr")
+  referralCode            String         @unique @map("referral_code")
+  referredBy              String?        @map("referred_by") @db.Uuid
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
 
   @@map("client_profiles")
 }
@@ -160,7 +261,7 @@ model PaymentMethod {
   id            String   @id @default(uuid()) @db.Uuid
   userId        String   @map("user_id") @db.Uuid
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type          String   // 'card' | 'netbanking'
+  type          String // 'card' | 'netbanking'
   brand         String?
   last4         String?
   expiryMonth   Int?     @map("expiry_month")
@@ -178,7 +279,7 @@ model Notification {
   id           String   @id @default(uuid()) @db.Uuid
   userId       String   @map("user_id") @db.Uuid
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category     String   // 'all' | 'approvals' | 'work' | 'messages' | 'payments' | 'system'
+  category     String // 'all' | 'approvals' | 'work' | 'messages' | 'payments' | 'system'
   title        String
   message      String
   projectId    String?  @map("project_id")
@@ -261,4 +362,213 @@ model AuditLog {
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@map("audit_logs")
+}
+
+model Supervisor {
+  id             String         @id @default(uuid()) @db.Uuid
+  userId         String?        @map("user_id") @db.Uuid
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name           String
+  role           String
+  specialization String
+  categories     WorkCategory[]
+  rating         Decimal        @default(4.95) @db.Decimal(3, 2)
+  reviewsCount   Int            @default(0) @map("reviews_count")
+  avatarUrl      String?        @map("avatar_url")
+  status         String         @default("Available")
+  responseTime   String         @default("< 30 mins") @map("response_time")
+  email          String?
+  phone          String?
+  bio            String?        @db.Text
+  activeProjects Int            @default(0) @map("active_projects")
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  projects Project[]
+
+  @@map("supervisors")
+}
+
+model Project {
+  id                  String        @id @default(uuid()) @db.Uuid
+  projectCode         String        @unique @map("project_code")
+  clientId            String        @map("client_id") @db.Uuid
+  client              User          @relation("ClientProjects", fields: [clientId], references: [id], onDelete: Cascade)
+  supervisorId        String?       @map("supervisor_id") @db.Uuid
+  supervisor          Supervisor?   @relation(fields: [supervisorId], references: [id], onDelete: SetNull)
+  title               String
+  category            WorkCategory
+  outcomeDescription  String        @map("outcome_description") @db.Text
+  detailedDescription String?       @map("detailed_description") @db.Text
+  requiredFeatures    String[]      @default([]) @map("required_features")
+  referenceLinks      String[]      @default([]) @map("reference_links")
+  preferredTech       String?       @map("preferred_tech")
+  additionalNotes     String?       @map("additional_notes") @db.Text
+  budgetType          BudgetType    @default(RANGE) @map("budget_type")
+  budgetMin           Int?          @map("budget_min")
+  budgetMax           Int?          @map("budget_max")
+  budgetFixed         Int?          @map("budget_fixed")
+  estimatedBudget     Int           @default(75000) @map("estimated_budget")
+  paidAmount          Int           @default(0) @map("paid_amount")
+  currency            String        @default("INR (₹)")
+  timelineType        TimelineType  @default(DEADLINE) @map("timeline_type")
+  deadlineDate        DateTime?     @map("deadline_date") @db.Date
+  deadlineText        String?       @map("deadline_text")
+  status              ProjectStatus @default(UNDER_REVIEW)
+  progress            Int           @default(5)
+  currentPhase        String        @default("Phase 1: Architecture & Scope Definition") @map("current_phase")
+  currentMilestone    String        @default("Milestone 1: Discovery & Technical Specification") @map("current_milestone")
+  isQuickCreated      Boolean       @default(false) @map("is_quick_created")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  attachments ProjectAttachment[]
+  phases      ProjectPhase[]
+  milestones  Milestone[]
+  activities  ProjectActivity[]
+  doers       ProjectDoer[]
+  messages    Message[]
+
+  @@index([clientId, status])
+  @@map("projects")
+}
+
+model ProjectAttachment {
+  id             String             @id @default(uuid()) @db.Uuid
+  projectId      String             @map("project_id") @db.Uuid
+  project        Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  fileName       String             @map("file_name")
+  fileUrl        String             @map("file_url")
+  fileType       String             @map("file_type")
+  fileSize       Int                @map("file_size")
+  uploadedBy     String?            @map("uploaded_by")
+  /// Chat attachments: the message this file was sent with (null until sent)
+  messageId      String?            @map("message_id") @db.Uuid
+  message        Message?           @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  kind           AttachmentKind     @default(BRIEF)
+  uploadedByRole MessageSenderRole? @map("uploaded_by_role")
+  /// Private storage key (never publicly addressable). Null for legacy public uploads.
+  storageKey     String?            @map("storage_key")
+  createdAt      DateTime           @default(now()) @map("created_at")
+
+  @@index([messageId])
+  @@map("project_attachments")
+}
+
+/// Join table supporting multi-doer projects (PRD §17.5)
+model ProjectDoer {
+  id                String             @id @default(uuid()) @db.Uuid
+  projectId         String             @map("project_id") @db.Uuid
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// INTERNAL. Never client-facing.
+  doerId            String             @map("doer_id") @db.Uuid
+  doer              User               @relation(fields: [doerId], references: [id], onDelete: Cascade)
+  /// Drives the client-facing label, e.g. "Design" -> "Design Expert"
+  discipline        String
+  payoutAmountInr   Int                @map("payout_amount_inr")
+  tdsAmountInr      Int?               @map("tds_amount_inr")
+  netPayoutInr      Int?               @map("net_payout_inr")
+  scopeNote         String?            @map("scope_note") @db.Text
+  /// INTERNAL
+  workingLink       String?            @map("working_link")
+  offeredAt         DateTime           @default(now()) @map("offered_at")
+  offerExpiresAt    DateTime           @map("offer_expires_at")
+  acceptedAt        DateTime?          @map("accepted_at")
+  status            ProjectDoerStatus  @default(OFFERED)
+  liabilityDecision LiabilityDecision? @map("liability_decision")
+  payoutStatus      DoerPayoutStatus   @default(PENDING) @map("payout_status")
+  termsAcceptedAt   DateTime?          @map("terms_accepted_at")
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+
+  @@unique([projectId, doerId])
+  @@index([doerId, status])
+  @@map("project_doers")
+}
+
+/// Chat messages (PRD §17.6). A channel is identified by (project_id, channel), so each project
+/// structurally has exactly one client channel and one internal channel (FR-CH-001).
+/// Rows are never hard-deleted: held and removed messages are retained for audit (FR-CH-012).
+model Message {
+  id              String            @id @default(uuid()) @db.Uuid
+  projectId       String            @map("project_id") @db.Uuid
+  project         Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  channel         ChatChannel
+  senderRole      MessageSenderRole @map("sender_role")
+  /// INTERNAL for expert messages. Null for system messages.
+  senderId        String?           @map("sender_id") @db.Uuid
+  sender          User?             @relation("MessageSender", fields: [senderId], references: [id], onDelete: SetNull)
+  /// For expert messages, drives the "[Discipline] Expert" label
+  discipline      String?
+  body            String            @db.Text
+  state           MessageState      @default(PENDING)
+  heldReason      HeldReason?       @map("held_reason")
+  /// INTERNAL. Screening model's short explanation, shown to moderators only.
+  screeningNote   String?           @map("screening_note") @db.Text
+  /// System event key for SYSTEM messages (e.g. "quote_sent")
+  systemEvent     String?           @map("system_event")
+  /// Client-generated id for idempotent offline resend
+  clientMessageId String?           @map("client_message_id")
+  screenedAt      DateTime?         @map("screened_at")
+  moderatedById   String?           @map("moderated_by") @db.Uuid
+  moderatedBy     User?             @relation("MessageModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
+  moderatedAt     DateTime?         @map("moderated_at")
+  moderationNote  String?           @map("moderation_note") @db.Text
+  /// Authoritative for ordering. Approved messages keep their original timestamp.
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  attachments ProjectAttachment[]
+
+  @@unique([senderId, clientMessageId])
+  @@index([projectId, channel, createdAt])
+  @@index([state, createdAt])
+  @@index([senderId, createdAt])
+  @@map("messages")
+}
+
+model ProjectPhase {
+  id            String    @id @default(uuid()) @db.Uuid
+  projectId     String    @map("project_id") @db.Uuid
+  project       Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  order         Int
+  name          String
+  status        String    @default("Active") // 'Completed' | 'Active' | 'Pending'
+  tasks         Json      @default("[]")
+  completedDate DateTime? @map("completed_date")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@map("project_phases")
+}
+
+model Milestone {
+  id                String   @id @default(uuid()) @db.Uuid
+  projectId         String   @map("project_id") @db.Uuid
+  project           Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  order             Int
+  name              String
+  description       String   @db.Text
+  amount            Int
+  dueDate           DateTime @map("due_date")
+  status            String   @default("Pending") // 'Completed' | 'In Progress' | 'Pending'
+  approvalStatus    String   @default("Unsubmitted") @map("approval_status") // 'Approved' | 'In Review' | 'Changes Requested' | 'Unsubmitted'
+  deliverablesCount Int      @default(0) @map("deliverables_count")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("milestones")
+}
+
+model ProjectActivity {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @map("project_id") @db.Uuid
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type        String   @default("STATUS_UPDATE")
+  title       String
+  description String   @db.Text
+  authorName  String   @map("author_name")
+  authorRole  String   @map("author_role")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("project_activities")
 }
