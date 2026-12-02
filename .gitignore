@@ -30,3 +30,7 @@ npm-debug.log*
 
 # Prisma
 prisma/migrations/**/migration_lock.toml
+
+# File uploads
+uploads/
+storage/
