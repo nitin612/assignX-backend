@@ -223,6 +223,19 @@ Payments **reads** and, in two places, **writes** fields owned by other modules.
 
 **If the Projects module does not exist when PAY-03 starts** (it does not exist today), PAY-03 creates the full `Project` and `ProjectDoer` models exactly as PRD §17.4/§17.5 (+ `quoteVersion`). **See Q1.**
 
+> **Reconciled with the Work/Chat modules (merge of 2026-12-04).** The Work module (`20261117090000_work_module_projects`) and Chat module (`20261117090100_chat_module`) now own `projects` and `project_doers`. PAY-03's migration `20261201120000_payments_foundation` therefore **extends** them instead of creating them. Code for later PAY tasks must use these actual names:
+>
+> | Spec name | Actual field / value |
+> |---|---|
+> | `Project.code` | `Project.projectCode` (`project_code`) |
+> | `Project.category` (string) | `WorkCategory` enum |
+> | `Project.status` | `ProjectStatus` = Work values (`DRAFT, UNDER_REVIEW, IN_PROGRESS, IN_REVIEW, COMPLETED, CANCELLED`) **plus** Payments values (`AWAITING_QUOTE, AWAITING_PAYMENT, DELIVERED, REVISION_REQUESTED`). Agree the canonical lifecycle with the Projects owner (e.g. `UNDER_REVIEW` vs `AWAITING_QUOTE`, `IN_REVIEW` vs `DELIVERED`). |
+> | Quote and payments fields in the table above, `urgency`, `cancellationReason`, `deliveredAt/approvedAt/cancelledAt` | added to `projects` by PAY-03 as specified |
+> | `ProjectDoer.status` | Chat's `ProjectDoerStatus` (`OFFERED, ACCEPTED, DECLINED, EXPIRED, REMOVED, COMPLETED`); payouts accrue for `ACCEPTED`/`COMPLETED` |
+> | `ProjectDoer.liabilityDecision` | nullable `LiabilityDecision` (`NOT_AT_FAULT, PARTIAL, AT_FAULT`); `null` = not yet decided (matches §7.3) |
+> | `ProjectDoer.payoutStatus` | `DoerPayoutStatus` (`PENDING, RELEASED, PAID, WITHHELD, FAILED`); `PAID` added by PAY-03. The per-transfer lifecycle is `Payout.status`. |
+> | `User` → client projects relation | `User.projects` (relation `"ClientProjects"`) |
+
 ### 5.2 `project_doers` (PRD §17.5)
 
 Payments reads `doerId`, `discipline`, `payoutAmountInr`, `status`, `liabilityDecision`; writes `tdsAmountInr`, `netPayoutInr`, `payoutStatus`.

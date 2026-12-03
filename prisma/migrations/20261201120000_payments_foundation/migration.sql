@@ -1,20 +1,14 @@
--- CreateEnum
-CREATE TYPE "ProjectStatus" AS ENUM ('DRAFT', 'AWAITING_QUOTE', 'AWAITING_PAYMENT', 'IN_PROGRESS', 'DELIVERED', 'REVISION_REQUESTED', 'COMPLETED', 'CANCELLED');
+-- Payments foundation (PAY-03, spec §6).
+-- Runs AFTER the work/chat module migrations (20261117090000 / 20261117090100), which already
+-- create `projects`, `project_doers` and the ProjectStatus / ProjectDoerStatus / LiabilityDecision /
+-- DoerPayoutStatus enums. This migration therefore EXTENDS those (spec §5.1 / §6.3) instead of
+-- creating them, then adds the payments tables.
 
 -- CreateEnum
 CREATE TYPE "ProjectUrgency" AS ENUM ('STANDARD', 'URGENT', 'EXPRESS');
 
 -- CreateEnum
 CREATE TYPE "CancellationReason" AS ENUM ('CLIENT_CANCELLED', 'QUOTE_EXPIRED', 'REFUNDED', 'ADMIN');
-
--- CreateEnum
-CREATE TYPE "ProjectDoerStatus" AS ENUM ('INVITED', 'ACCEPTED', 'DECLINED', 'REMOVED', 'COMPLETED');
-
--- CreateEnum
-CREATE TYPE "LiabilityDecision" AS ENUM ('PENDING', 'NOT_AT_FAULT', 'AT_FAULT');
-
--- CreateEnum
-CREATE TYPE "ProjectDoerPayoutStatus" AS ENUM ('NONE', 'PENDING', 'AVAILABLE', 'WITHHELD', 'PAID');
 
 -- CreateEnum
 CREATE TYPE "CurrencyCode" AS ENUM ('INR', 'USD', 'GBP', 'AUD', 'EUR', 'AED', 'CAD');
@@ -73,69 +67,56 @@ CREATE TYPE "ReferralStatus" AS ENUM ('PENDING', 'FLAGGED', 'REWARDED', 'REJECTE
 -- CreateEnum
 CREATE TYPE "OutboxStatus" AS ENUM ('PENDING', 'DISPATCHED', 'FAILED');
 
+-- AlterEnum
+-- This migration adds more than one value to an enum.
+-- With PostgreSQL versions 11 and earlier, this is not possible
+-- in a single migration. This can be worked around by creating
+-- multiple migrations, each migration adding only one value to
+-- the enum.
+
+
+ALTER TYPE "ProjectStatus" ADD VALUE 'AWAITING_QUOTE' AFTER 'UNDER_REVIEW';
+ALTER TYPE "ProjectStatus" ADD VALUE 'AWAITING_PAYMENT' AFTER 'AWAITING_QUOTE';
+ALTER TYPE "ProjectStatus" ADD VALUE 'DELIVERED' AFTER 'IN_REVIEW';
+ALTER TYPE "ProjectStatus" ADD VALUE 'REVISION_REQUESTED' AFTER 'DELIVERED';
+
+-- AlterEnum
+ALTER TYPE "DoerPayoutStatus" ADD VALUE 'PAID' AFTER 'RELEASED';
+
 -- DropForeignKey
 ALTER TABLE "payment_methods" DROP CONSTRAINT "payment_methods_user_id_fkey";
 
 -- AlterTable
+-- Rename (not drop/add) so existing preferences survive (BR-034, Q23)
 ALTER TABLE "client_profiles" RENAME COLUMN "escrow_invoice_notify" TO "payment_invoice_notify";
 ALTER TABLE "client_profiles"
 ADD COLUMN     "billing_address" JSONB,
 ADD COLUMN     "billing_state" TEXT;
 
+-- AlterTable
+ALTER TABLE "projects" ADD COLUMN     "approved_at" TIMESTAMP(3),
+ADD COLUMN     "cancellation_reason" "CancellationReason",
+ADD COLUMN     "cancelled_at" TIMESTAMP(3),
+ADD COLUMN     "credits_applied_inr" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "delivered_at" TIMESTAMP(3),
+ADD COLUMN     "expected_doer_cost_inr" INTEGER,
+ADD COLUMN     "fx_rate" DECIMAL(18,8),
+ADD COLUMN     "invoice_number" TEXT,
+ADD COLUMN     "margin_inr" INTEGER,
+ADD COLUMN     "paid_at" TIMESTAMP(3),
+ADD COLUMN     "payout_released_at" TIMESTAMP(3),
+ADD COLUMN     "quote_amount_inr_paise" INTEGER,
+ADD COLUMN     "quote_amount_minor" INTEGER,
+ADD COLUMN     "quote_currency" "CurrencyCode",
+ADD COLUMN     "quote_expires_at" TIMESTAMP(3),
+ADD COLUMN     "quote_note" TEXT,
+ADD COLUMN     "quote_version" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "razorpay_order_id" TEXT,
+ADD COLUMN     "razorpay_payment_id" TEXT,
+ADD COLUMN     "urgency" "ProjectUrgency" NOT NULL DEFAULT 'STANDARD';
+
 -- DropTable
 DROP TABLE "payment_methods";
-
--- CreateTable
-CREATE TABLE "projects" (
-    "id" UUID NOT NULL,
-    "code" TEXT NOT NULL,
-    "client_id" UUID NOT NULL,
-    "category" TEXT NOT NULL,
-    "urgency" "ProjectUrgency" NOT NULL DEFAULT 'STANDARD',
-    "title" TEXT NOT NULL,
-    "status" "ProjectStatus" NOT NULL DEFAULT 'DRAFT',
-    "cancellation_reason" "CancellationReason",
-    "quote_amount_minor" INTEGER,
-    "quote_currency" "CurrencyCode",
-    "quote_amount_inr_paise" INTEGER,
-    "quote_expires_at" TIMESTAMP(3),
-    "quote_note" TEXT,
-    "quote_version" INTEGER NOT NULL DEFAULT 0,
-    "expected_doer_cost_inr" INTEGER,
-    "credits_applied_inr" INTEGER NOT NULL DEFAULT 0,
-    "razorpay_order_id" TEXT,
-    "razorpay_payment_id" TEXT,
-    "invoice_number" TEXT,
-    "fx_rate" DECIMAL(18,8),
-    "paid_at" TIMESTAMP(3),
-    "margin_inr" INTEGER,
-    "payout_released_at" TIMESTAMP(3),
-    "delivered_at" TIMESTAMP(3),
-    "approved_at" TIMESTAMP(3),
-    "cancelled_at" TIMESTAMP(3),
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "projects_pkey" PRIMARY KEY ("id")
-);
-
--- CreateTable
-CREATE TABLE "project_doers" (
-    "id" UUID NOT NULL,
-    "project_id" UUID NOT NULL,
-    "doer_id" UUID NOT NULL,
-    "discipline" TEXT NOT NULL,
-    "payout_amount_inr" INTEGER NOT NULL,
-    "status" "ProjectDoerStatus" NOT NULL DEFAULT 'INVITED',
-    "liability_decision" "LiabilityDecision" NOT NULL DEFAULT 'PENDING',
-    "tds_amount_inr" INTEGER,
-    "net_payout_inr" INTEGER,
-    "payout_status" "ProjectDoerPayoutStatus" NOT NULL DEFAULT 'NONE',
-    "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMP(3) NOT NULL,
-
-    CONSTRAINT "project_doers_pkey" PRIMARY KEY ("id")
-);
 
 -- CreateTable
 CREATE TABLE "config" (
@@ -476,21 +457,6 @@ CREATE TABLE "outbox_events" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "projects_code_key" ON "projects"("code");
-
--- CreateIndex
-CREATE INDEX "projects_status_idx" ON "projects"("status");
-
--- CreateIndex
-CREATE INDEX "projects_client_id_idx" ON "projects"("client_id");
-
--- CreateIndex
-CREATE INDEX "project_doers_doer_id_idx" ON "project_doers"("doer_id");
-
--- CreateIndex
-CREATE UNIQUE INDEX "project_doers_project_id_doer_id_key" ON "project_doers"("project_id", "doer_id");
-
--- CreateIndex
 CREATE UNIQUE INDEX "payment_orders_razorpay_order_id_key" ON "payment_orders"("razorpay_order_id");
 
 -- CreateIndex
@@ -604,11 +570,8 @@ CREATE UNIQUE INDEX "tds_certificates_doer_id_financial_year_quarter_key" ON "td
 -- CreateIndex
 CREATE INDEX "outbox_events_status_available_at_idx" ON "outbox_events"("status", "available_at");
 
--- AddForeignKey
-ALTER TABLE "projects" ADD CONSTRAINT "projects_client_id_fkey" FOREIGN KEY ("client_id") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "project_doers" ADD CONSTRAINT "project_doers_project_id_fkey" FOREIGN KEY ("project_id") REFERENCES "projects"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+-- CreateIndex
+CREATE INDEX "projects_status_idx" ON "projects"("status");
 
 -- AddForeignKey
 ALTER TABLE "payments" ADD CONSTRAINT "payments_payment_order_id_fkey" FOREIGN KEY ("payment_order_id") REFERENCES "payment_orders"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

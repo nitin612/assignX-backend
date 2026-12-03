@@ -676,7 +676,7 @@ export class AuthService {
     return crypto.createHash('sha256').update(value).digest('hex');
   }
 
-  private async generateTokens(
+  public async generateTokens(
     user: { id: string; email: string; role: Role; fullName?: string | null },
     rememberMe = true,
   ) {
