@@ -3,7 +3,6 @@ import {
   Get,
   Put,
   Post,
-  Patch,
   Delete,
   Body,
   Param,
@@ -19,7 +18,6 @@ import { UpdatePersonalInfoDto } from './dto/update-personal-info.dto';
 import { UpdateAvatarDto } from './dto/update-avatar.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
-import { CreatePaymentMethodDto } from './dto/create-payment-method.dto';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
 
 @ApiTags('Users')
@@ -100,43 +98,6 @@ export class UsersController {
     @Param('id') id: string,
   ) {
     return this.usersService.revokeSession(user.sub, id);
-  }
-
-  @Get('me/payment-methods')
-  @ApiOperation({ summary: 'List saved payment methods (cards, netbanking)' })
-  @ApiResponse({ status: 200, description: 'Payment methods retrieved' })
-  async getPaymentMethods(@CurrentUser() user: JwtPayload) {
-    return this.usersService.getPaymentMethods(user.sub);
-  }
-
-  @Post('me/payment-methods')
-  @ApiOperation({ summary: 'Add a new payment method' })
-  @ApiResponse({ status: 201, description: 'Payment method created' })
-  async addPaymentMethod(
-    @CurrentUser() user: JwtPayload,
-    @Body() dto: CreatePaymentMethodDto,
-  ) {
-    return this.usersService.addPaymentMethod(user.sub, dto);
-  }
-
-  @Patch('me/payment-methods/:id/set-default')
-  @ApiOperation({ summary: 'Set payment method as default for escrow funding' })
-  @ApiResponse({ status: 200, description: 'Default set' })
-  async setDefaultPaymentMethod(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-  ) {
-    return this.usersService.setDefaultPaymentMethod(user.sub, id);
-  }
-
-  @Delete('me/payment-methods/:id')
-  @ApiOperation({ summary: 'Delete a payment method' })
-  @ApiResponse({ status: 200, description: 'Payment method deleted' })
-  async deletePaymentMethod(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-  ) {
-    return this.usersService.deletePaymentMethod(user.sub, id);
   }
 
   @Get('me/notification-preferences')

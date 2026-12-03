@@ -64,63 +64,65 @@ enum OtpPurpose {
 }
 
 model User {
-  id                    String     @id @default(uuid()) @db.Uuid
-  role                  Role       @default(CLIENT)
-  email                 String     @unique
-  phoneE164             String?    @unique @map("phone_e164")
-  fullName              String?    @map("full_name")
-  firstName             String?    @map("first_name")
-  lastName              String?    @map("last_name")
-  avatarUrl             String?    @map("avatar_url")
-  designation           String?
-  department            String?
-  timezone              String     @default("Asia/Kolkata (IST +5:30)")
-  dateOfBirth           DateTime?  @map("date_of_birth") @db.Date
-  passwordHash          String?    @map("password_hash")
-  status                UserStatus @default(ACTIVE)
-  twoFactorEnabled      Boolean    @default(false) @map("two_factor_enabled")
-  twoFactorSecret       String?    @map("two_factor_secret")
-  twoFactorBackupCodes  String[]   @default([]) @map("two_factor_backup_codes")
-  createdAt             DateTime   @default(now()) @map("created_at")
-  updatedAt             DateTime   @updatedAt @map("updated_at")
-  deletedAt             DateTime?  @map("deleted_at")
+  id                   String     @id @default(uuid()) @db.Uuid
+  role                 Role       @default(CLIENT)
+  email                String     @unique
+  phoneE164            String?    @unique @map("phone_e164")
+  fullName             String?    @map("full_name")
+  firstName            String?    @map("first_name")
+  lastName             String?    @map("last_name")
+  avatarUrl            String?    @map("avatar_url")
+  designation          String?
+  department           String?
+  timezone             String     @default("Asia/Kolkata (IST +5:30)")
+  dateOfBirth          DateTime?  @map("date_of_birth") @db.Date
+  passwordHash         String?    @map("password_hash")
+  status               UserStatus @default(ACTIVE)
+  twoFactorEnabled     Boolean    @default(false) @map("two_factor_enabled")
+  twoFactorSecret      String?    @map("two_factor_secret")
+  twoFactorBackupCodes String[]   @default([]) @map("two_factor_backup_codes")
+  createdAt            DateTime   @default(now()) @map("created_at")
+  updatedAt            DateTime   @updatedAt @map("updated_at")
+  deletedAt            DateTime?  @map("deleted_at")
 
-  clientProfile         ClientProfile?
-  doerProfile           DoerProfile?
-  refreshTokens         RefreshToken[]
-  auditLogs             AuditLog[]
-  paymentMethods        PaymentMethod[]
-  notifications         Notification[]
-  supportTickets        SupportTicket[]
+  clientProfile    ClientProfile?
+  doerProfile      DoerProfile?
+  refreshTokens    RefreshToken[]
+  auditLogs        AuditLog[]
+  notifications    Notification[]
+  supportTickets   SupportTicket[]
+  projectsAsClient Project[]       @relation("ProjectClient")
 
   @@map("users")
 }
 
 model ClientProfile {
-  id                     String         @id @default(uuid()) @db.Uuid
-  userId                 String         @unique @map("user_id") @db.Uuid
-  user                   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  segment                ClientSegment?
-  businessName           String?        @map("business_name")
-  gstin                  String?
-  registeredAddress      String?        @map("registered_address")
-  city                   String?
-  country                String         @default("India")
-  website                String?
-  currency               String         @default("INR")
-  acquisitionSource      String?        @map("acquisition_source")
-  whatsappOptIn          Boolean        @default(true) @map("whatsapp_opt_in")
-  notifyEmail            Boolean        @default(true) @map("notify_email")
-  notifyPush             Boolean        @default(false) @map("notify_push")
-  milestoneNotify        Boolean        @default(true) @map("milestone_notify")
-  supervisorMessageNotify Boolean       @default(true) @map("supervisor_message_notify")
-  escrowInvoiceNotify    Boolean        @default(true) @map("escrow_invoice_notify")
-  weeklyDigestNotify     Boolean        @default(false) @map("weekly_digest_notify")
-  creditBalanceInr       Int            @default(0) @map("credit_balance_inr")
-  referralCode           String         @unique @map("referral_code")
-  referredBy             String?        @map("referred_by") @db.Uuid
-  createdAt              DateTime       @default(now()) @map("created_at")
-  updatedAt              DateTime       @updatedAt @map("updated_at")
+  id                      String         @id @default(uuid()) @db.Uuid
+  userId                  String         @unique @map("user_id") @db.Uuid
+  user                    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  segment                 ClientSegment?
+  businessName            String?        @map("business_name")
+  gstin                   String?
+  registeredAddress       String?        @map("registered_address")
+  city                    String?
+  country                 String         @default("India")
+  website                 String?
+  currency                String         @default("INR")
+  acquisitionSource       String?        @map("acquisition_source")
+  whatsappOptIn           Boolean        @default(true) @map("whatsapp_opt_in")
+  notifyEmail             Boolean        @default(true) @map("notify_email")
+  notifyPush              Boolean        @default(false) @map("notify_push")
+  milestoneNotify         Boolean        @default(true) @map("milestone_notify")
+  supervisorMessageNotify Boolean        @default(true) @map("supervisor_message_notify")
+  paymentInvoiceNotify    Boolean        @default(true) @map("payment_invoice_notify")
+  weeklyDigestNotify      Boolean        @default(false) @map("weekly_digest_notify")
+  creditBalanceInr        Int            @default(0) @map("credit_balance_inr")
+  billingState            String?        @map("billing_state") // GST state code (place of supply)
+  billingAddress          Json?          @map("billing_address")
+  referralCode            String         @unique @map("referral_code")
+  referredBy              String?        @map("referred_by") @db.Uuid
+  createdAt               DateTime       @default(now()) @map("created_at")
+  updatedAt               DateTime       @updatedAt @map("updated_at")
 
   @@map("client_profiles")
 }
@@ -148,6 +150,7 @@ model DoerProfile {
   activeProjectCount     Int                @default(0) @map("active_project_count")
   balanceAvailableInr    Int                @default(0) @map("balance_available_inr")
   balancePendingInr      Int                @default(0) @map("balance_pending_inr")
+  /// @deprecated use DoerFyTotal (handles FY rollover); kept until PAY-18 migrates readers
   fyPaidTotalInr         Int                @default(0) @map("fy_paid_total_inr")
   termsAcceptedVersion   String?            @map("terms_accepted_version")
   termsAcceptedAt        DateTime?          @map("terms_accepted_at")
@@ -157,29 +160,11 @@ model DoerProfile {
   @@map("doer_profiles")
 }
 
-model PaymentMethod {
-  id            String   @id @default(uuid()) @db.Uuid
-  userId        String   @map("user_id") @db.Uuid
-  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  type          String   // 'card' | 'netbanking'
-  brand         String?
-  last4         String?
-  expiryMonth   Int?     @map("expiry_month")
-  expiryYear    Int?     @map("expiry_year")
-  bankName      String?  @map("bank_name")
-  accountMasked String?  @map("account_masked")
-  isDefault     Boolean  @default(false) @map("is_default")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
-
-  @@map("payment_methods")
-}
-
 model Notification {
   id           String   @id @default(uuid()) @db.Uuid
   userId       String   @map("user_id") @db.Uuid
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category     String   // 'all' | 'approvals' | 'work' | 'messages' | 'payments' | 'system'
+  category     String // 'all' | 'approvals' | 'work' | 'messages' | 'payments' | 'system'
   title        String
   message      String
   projectId    String?  @map("project_id")
@@ -262,4 +247,626 @@ model AuditLog {
   createdAt  DateTime @default(now()) @map("created_at")
 
   @@map("audit_logs")
+}
+
+// ---------------------------------------------------------------------------
+// Projects (PRD §17.4 / §17.5). Created by PAY-03 because the Projects module does
+// not exist yet (spec §5.1, Q1). The Projects owner may extend these; Payments only
+// relies on the fields listed in spec §5.1/§5.2.
+// ---------------------------------------------------------------------------
+
+enum ProjectStatus {
+  DRAFT
+  AWAITING_QUOTE
+  AWAITING_PAYMENT
+  IN_PROGRESS
+  DELIVERED
+  REVISION_REQUESTED
+  COMPLETED
+  CANCELLED
+}
+
+enum ProjectUrgency {
+  STANDARD
+  URGENT
+  EXPRESS
+}
+
+enum CancellationReason {
+  CLIENT_CANCELLED
+  QUOTE_EXPIRED
+  REFUNDED
+  ADMIN
+}
+
+enum ProjectDoerStatus {
+  INVITED
+  ACCEPTED
+  DECLINED
+  REMOVED
+  COMPLETED
+}
+
+enum LiabilityDecision {
+  PENDING
+  NOT_AT_FAULT
+  AT_FAULT
+}
+
+enum ProjectDoerPayoutStatus {
+  NONE
+  PENDING
+  AVAILABLE
+  WITHHELD
+  PAID
+}
+
+model Project {
+  id                 String              @id @default(uuid()) @db.Uuid
+  code               String              @unique
+  clientId           String              @map("client_id") @db.Uuid
+  client             User                @relation("ProjectClient", fields: [clientId], references: [id])
+  category           String
+  urgency            ProjectUrgency      @default(STANDARD)
+  title              String
+  status             ProjectStatus       @default(DRAFT)
+  cancellationReason CancellationReason? @map("cancellation_reason")
+
+  // Quote (QQD / Projects own). Minor units + currency; INR paise snapshot for margin maths.
+  quoteAmountMinor    Int?          @map("quote_amount_minor")
+  quoteCurrency       CurrencyCode? @map("quote_currency")
+  quoteAmountInrPaise Int?          @map("quote_amount_inr_paise")
+  quoteExpiresAt      DateTime?     @map("quote_expires_at")
+  quoteNote           String?       @map("quote_note")
+  quoteVersion        Int           @default(0) @map("quote_version") // +1 on every quote set/update
+  expectedDoerCostInr Int?          @map("expected_doer_cost_inr") // INTERNAL
+
+  // Payments-owned (written by capture / payout finalisation only)
+  creditsAppliedInr Int       @default(0) @map("credits_applied_inr")
+  razorpayOrderId   String?   @map("razorpay_order_id")
+  razorpayPaymentId String?   @map("razorpay_payment_id")
+  invoiceNumber     String?   @map("invoice_number")
+  fxRate            Decimal?  @map("fx_rate") @db.Decimal(18, 8)
+  paidAt            DateTime? @map("paid_at")
+  marginInr         Int?      @map("margin_inr") // INTERNAL
+  payoutReleasedAt  DateTime? @map("payout_released_at")
+
+  deliveredAt DateTime? @map("delivered_at")
+  approvedAt  DateTime? @map("approved_at")
+  cancelledAt DateTime? @map("cancelled_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  doers ProjectDoer[]
+
+  @@index([status])
+  @@index([clientId])
+  @@map("projects")
+}
+
+model ProjectDoer {
+  id                String                  @id @default(uuid()) @db.Uuid
+  projectId         String                  @map("project_id") @db.Uuid
+  project           Project                 @relation(fields: [projectId], references: [id])
+  doerId            String                  @map("doer_id") @db.Uuid
+  discipline        String
+  payoutAmountInr   Int                     @map("payout_amount_inr") // gross, paise
+  status            ProjectDoerStatus       @default(INVITED)
+  liabilityDecision LiabilityDecision       @default(PENDING) @map("liability_decision")
+  tdsAmountInr      Int?                    @map("tds_amount_inr")
+  netPayoutInr      Int?                    @map("net_payout_inr")
+  payoutStatus      ProjectDoerPayoutStatus @default(NONE) @map("payout_status")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  @@unique([projectId, doerId])
+  @@index([doerId])
+  @@map("project_doers")
+}
+
+/// PRD §17.8 `config`: admin-editable business rules (typed reads via BusinessConfigService, PAY-05).
+model Config {
+  key         String   @id
+  value       Json
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("config")
+}
+
+// ---------------------------------------------------------------------------
+// Payments (spec §6.1 / §6.2)
+// ---------------------------------------------------------------------------
+
+enum CurrencyCode {
+  INR
+  USD
+  GBP
+  AUD
+  EUR
+  AED
+  CAD
+}
+
+enum PaymentOrderStatus {
+  CREATED // Razorpay order exists, checkout can open
+  ATTEMPTED // at least one failed attempt seen
+  PAID // captured AND applied to the project
+  SUPERSEDED // quote changed / new order created / project cancelled; credits hold released
+  UNAPPLIED // captured but could not be applied (double pay, superseded, cancelled) -> auto refund
+}
+
+enum PaymentStatus {
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum WebhookProvider {
+  RAZORPAY
+  RAZORPAYX
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED // valid but irrelevant event type, or unknown entity (alerted)
+  FAILED // handler threw; Razorpay will retry; we can replay
+}
+
+enum LedgerEntryType {
+  CLIENT_PAYMENT
+  GATEWAY_FEE
+  CREDIT_REDEMPTION
+  REFUND
+  CHARGEBACK
+  CHARGEBACK_FEE
+  DOER_PAYOUT // gross
+  TDS_WITHHELD
+  RESERVE_HOLD
+  RESERVE_RELEASE
+  RESERVE_CONSUMED
+  REFERRAL_BONUS
+  REVERSAL // always points at reversalOfId
+}
+
+enum LedgerDirection {
+  IN // money into the company account
+  OUT // money out of the company account
+  NONE // internal/memo movement (reserve, credits, TDS liability)
+}
+
+enum InvoiceType {
+  TAX_INVOICE // Indian client, GST charged
+  EXPORT_INVOICE // international client, zero-rated (Q2)
+  CREDIT_NOTE // on refund, references original invoice
+}
+
+enum CreditEntryType {
+  REFERRAL_EARNED // +
+  HOLD // - at order creation
+  HOLD_RELEASE // + order superseded/unapplied
+  REFUND_RETURN // + project refunded (FR-CR-005)
+  ADJUSTMENT // +/- admin, requires reason, audited
+}
+
+enum RefundKind {
+  FULL
+  PARTIAL
+}
+
+enum RefundStatus {
+  RECOMMENDED // Support created
+  REJECTED // QQD declined (reason required)
+  PROCESSING // QQD executed; Razorpay call made / in flight
+  PROCESSED // refund.processed webhook
+  FAILED // refund.failed webhook or definite API error
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  ACTION_REQUIRED
+  WON
+  LOST
+  CLOSED
+}
+
+enum ReserveStatus {
+  HELD
+  RELEASED
+  CONSUMED
+}
+
+enum PayoutKind {
+  PROJECT
+  REFERRAL_BONUS
+  BALANCE_SETTLEMENT // removed doer (BR-037)
+}
+
+enum PayoutStatus {
+  AWAITING_EXECUTION // in QQD disbursement queue
+  WITHHELD // liability decision = at fault (reason required)
+  PROCESSING // QQD executed, RazorpayX call in flight / queued
+  PROCESSED // payout.processed webhook, UTR stored
+  FAILED // failed/rejected; ledger reversed; in retry queue
+  REVERSED // bank reversed after processing; ledger reversed
+}
+
+enum PayoutAccountStatus {
+  PENDING_VALIDATION
+  ACTIVE
+  VALIDATION_FAILED
+  DISABLED
+}
+
+enum ReferralKind {
+  CLIENT
+  DOER
+}
+
+enum ReferralStatus {
+  PENDING // referred user signed up
+  FLAGGED // fraud/velocity rule tripped, needs review
+  REWARDED
+  REJECTED // self-referral / duplicate / fraud
+}
+
+enum OutboxStatus {
+  PENDING
+  DISPATCHED
+  FAILED
+}
+
+/// One per checkout attempt context. A project can have many; at most one is "live" (CREATED/ATTEMPTED).
+model PaymentOrder {
+  id                      String             @id @default(uuid()) @db.Uuid
+  projectId               String             @map("project_id") @db.Uuid
+  clientId                String             @map("client_id") @db.Uuid
+  quoteVersion            Int                @map("quote_version")
+  currency                CurrencyCode
+  quoteAmountMinor        Int                @map("quote_amount_minor")
+  quoteAmountInrPaise     Int                @map("quote_amount_inr_paise")
+  creditsAppliedPaise     Int                @default(0) @map("credits_applied_paise")
+  creditsAppliedMinor     Int                @default(0) @map("credits_applied_minor")
+  payableMinor            Int                @map("payable_minor")
+  razorpayOrderId         String             @unique @map("razorpay_order_id")
+  receipt                 String             @unique // = id, <= 40 chars
+  status                  PaymentOrderStatus @default(CREATED)
+  idempotencyKey          String             @map("idempotency_key")
+  businessGstin           String?            @map("business_gstin") // §14.4, validated format
+  clientReportedAt        DateTime?          @map("client_reported_at") // browser said "success"
+  clientReportedPaymentId String?            @map("client_reported_payment_id")
+  supersededAt            DateTime?          @map("superseded_at")
+  paidAt                  DateTime?          @map("paid_at")
+  createdAt               DateTime           @default(now()) @map("created_at")
+  updatedAt               DateTime           @updatedAt @map("updated_at")
+
+  payments Payment[]
+
+  @@unique([clientId, idempotencyKey])
+  @@index([projectId, status])
+  @@map("payment_orders")
+}
+
+/// One per Razorpay payment id that reached us (failed or captured).
+model Payment {
+  id                        String        @id @default(uuid()) @db.Uuid
+  paymentOrderId            String        @map("payment_order_id") @db.Uuid
+  paymentOrder              PaymentOrder  @relation(fields: [paymentOrderId], references: [id])
+  projectId                 String        @map("project_id") @db.Uuid
+  razorpayPaymentId         String        @unique @map("razorpay_payment_id")
+  status                    PaymentStatus
+  applied                   Boolean       @default(false) // true = this payment paid the project
+  currency                  CurrencyCode
+  amountMinor               Int           @map("amount_minor")
+  amountRefundedMinor       Int           @default(0) @map("amount_refunded_minor")
+  inrEquivalentPaise        Int?          @map("inr_equivalent_paise")
+  fxRate                    Decimal?      @map("fx_rate") @db.Decimal(18, 8)
+  fxRateSource              String?       @map("fx_rate_source") // 'RAZORPAY_BASE_AMOUNT' | ... (Q10)
+  gatewayFeePaise           Int?          @map("gateway_fee_paise")
+  gatewayTaxPaise           Int?          @map("gateway_tax_paise")
+  method                    String? // card | upi | netbanking | wallet
+  international             Boolean       @default(false)
+  instrumentFingerprintHash String?       @map("instrument_fingerprint_hash") // fraud: shared card (Q18)
+  errorCode                 String?       @map("error_code")
+  errorReason               String?       @map("error_reason")
+  capturedAt                DateTime?     @map("captured_at")
+  createdAt                 DateTime      @default(now()) @map("created_at")
+  updatedAt                 DateTime      @updatedAt @map("updated_at")
+
+  @@index([projectId])
+  @@map("payments")
+}
+
+/// Every webhook we accepted (valid signature). Dedupe key = (provider, eventId).
+model WebhookEvent {
+  id          String             @id @default(uuid()) @db.Uuid
+  provider    WebhookProvider
+  eventId     String             @map("event_id") // X-Razorpay-Event-Id header
+  eventType   String             @map("event_type")
+  entityId    String?            @map("entity_id") // pay_xxx / rfnd_xxx / pout_xxx
+  payload     Json // MINIMISED: no email/contact/card/vpa (see §12)
+  status      WebhookEventStatus @default(RECEIVED)
+  attempts    Int                @default(0)
+  lastError   String?            @map("last_error") // error code only, no PII
+  receivedAt  DateTime           @default(now()) @map("received_at")
+  processedAt DateTime?          @map("processed_at")
+
+  @@unique([provider, eventId])
+  @@index([status, receivedAt])
+  @@map("webhook_events")
+}
+
+/// PRD §17.8 `transactions`. Append-only (DB trigger). Corrections = REVERSAL rows.
+model LedgerTransaction {
+  id                 String          @id @default(uuid()) @db.Uuid
+  type               LedgerEntryType
+  direction          LedgerDirection
+  projectId          String?         @map("project_id") @db.Uuid
+  userId             String?         @map("user_id") @db.Uuid // client or doer counterparty
+  amountMinor        Int             @map("amount_minor")
+  currency           CurrencyCode
+  inrEquivalentPaise Int             @map("inr_equivalent_paise")
+  fxRate             Decimal?        @map("fx_rate") @db.Decimal(18, 8)
+  provider           String? // RAZORPAY | RAZORPAYX | INTERNAL
+  providerRef        String?         @map("provider_ref") // pay_/rfnd_/pout_/disp_ id
+  reversalOfId       String?         @unique @map("reversal_of_id") @db.Uuid
+  actorId            String?         @map("actor_id") @db.Uuid // null = system
+  actorRole          String?         @map("actor_role")
+  memo               String?
+  createdAt          DateTime        @default(now()) @map("created_at")
+
+  @@unique([type, providerRef]) // webhook replays can never double-book (NULLs allowed many)
+  @@index([projectId])
+  @@index([userId, createdAt])
+  @@map("transactions")
+}
+
+/// Gapless counter per series per FY. Row-locked during allocation.
+model InvoiceSequence {
+  id            String   @id @default(uuid()) @db.Uuid
+  series        String // 'AX' (invoices) | 'CN' (credit notes)
+  financialYear String   @map("financial_year") // '2026-27'
+  lastNumber    Int      @default(0) @map("last_number")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([series, financialYear])
+  @@map("invoice_sequences")
+}
+
+/// Immutable after issue except `pdfStorageKey` (trigger enforces).
+model Invoice {
+  id                  String       @id @default(uuid()) @db.Uuid
+  number              String       @unique // e.g. AX/26-27/000123 (<= 16 chars, GST rule)
+  type                InvoiceType
+  financialYear       String       @map("financial_year")
+  sequence            Int
+  projectId           String       @map("project_id") @db.Uuid
+  clientId            String       @map("client_id") @db.Uuid
+  paymentId           String?      @map("payment_id") @db.Uuid
+  originalInvoiceId   String?      @map("original_invoice_id") @db.Uuid // credit notes
+  refundId            String?      @unique @map("refund_id") @db.Uuid
+  currency            CurrencyCode
+  taxableMinor        Int          @map("taxable_minor")
+  cgstMinor           Int          @default(0) @map("cgst_minor")
+  sgstMinor           Int          @default(0) @map("sgst_minor")
+  igstMinor           Int          @default(0) @map("igst_minor")
+  totalMinor          Int          @map("total_minor")
+  creditsAppliedMinor Int          @default(0) @map("credits_applied_minor")
+  amountPaidMinor     Int          @map("amount_paid_minor")
+  sacCode             String       @map("sac_code")
+  placeOfSupply       String?      @map("place_of_supply") // state code for India; country for export
+  clientGstin         String?      @map("client_gstin")
+  isExport            Boolean      @default(false) @map("is_export")
+  billingSnapshot     Json         @map("billing_snapshot") // name, business name, address AT ISSUE TIME
+  supplierSnapshot    Json         @map("supplier_snapshot") // legal name, GSTIN, address, LUT no.
+  pdfStorageKey       String?      @map("pdf_storage_key")
+  issuedAt            DateTime     @default(now()) @map("issued_at")
+
+  @@unique([type, financialYear, sequence])
+  @@index([projectId])
+  @@map("invoices")
+}
+
+/// PRD §17.8 `credits_ledger`. Append-only. client_profiles.credit_balance_inr is a cached sum.
+model CreditLedgerEntry {
+  id                String          @id @default(uuid()) @db.Uuid
+  clientId          String          @map("client_id") @db.Uuid
+  type              CreditEntryType
+  amountPaise       Int             @map("amount_paise") // signed: + earn/release, - hold
+  balanceAfterPaise Int             @map("balance_after_paise")
+  projectId         String?         @map("project_id") @db.Uuid
+  paymentOrderId    String?         @map("payment_order_id") @db.Uuid // HOLD / HOLD_RELEASE only
+  refundId          String?         @unique @map("refund_id") @db.Uuid // REFUND_RETURN only: one per refund
+  referralId        String?         @map("referral_id") @db.Uuid
+  reason            String
+  actorId           String?         @map("actor_id") @db.Uuid
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@unique([type, paymentOrderId]) // one HOLD and one HOLD_RELEASE per order max (null for other types)
+  @@index([clientId, createdAt])
+  @@map("credits_ledger")
+}
+
+model Referral {
+  id                  String         @id @default(uuid()) @db.Uuid
+  kind                ReferralKind
+  referrerId          String         @map("referrer_id") @db.Uuid
+  referredId          String         @unique @map("referred_id") @db.Uuid
+  codeUsed            String         @map("code_used")
+  status              ReferralStatus @default(PENDING)
+  qualifyingProjectId String?        @map("qualifying_project_id") @db.Uuid
+  fraudSignals        Json           @default("[]") @map("fraud_signals")
+  rewardPaise         Int?           @map("reward_paise")
+  rewardedAt          DateTime?      @map("rewarded_at")
+  reviewedBy          String?        @map("reviewed_by") @db.Uuid
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
+
+  @@index([referrerId, status])
+  @@map("referrals")
+}
+
+model Refund {
+  id                      String       @id @default(uuid()) @db.Uuid
+  projectId               String       @map("project_id") @db.Uuid
+  paymentId               String       @map("payment_id") @db.Uuid
+  ticketId                String?      @map("ticket_id") @db.Uuid
+  kind                    RefundKind
+  status                  RefundStatus @default(RECOMMENDED)
+  currency                CurrencyCode
+  amountMinor             Int          @map("amount_minor")
+  gatewayFeeRetainedMinor Int          @default(0) @map("gateway_fee_retained_minor")
+  inrEquivalentPaise      Int?         @map("inr_equivalent_paise")
+  creditsToReturnPaise    Int          @default(0) @map("credits_to_return_paise")
+  reason                  String
+  isAutoUnapplied         Boolean      @default(false) @map("is_auto_unapplied") // double-pay refunds
+  recommendedById         String?      @map("recommended_by_id") @db.Uuid // Support (null if auto)
+  recommendedAt           DateTime     @default(now()) @map("recommended_at")
+  decidedById             String?      @map("decided_by_id") @db.Uuid // QQD
+  decidedAt               DateTime?    @map("decided_at")
+  rejectionReason         String?      @map("rejection_reason")
+  razorpayRefundId        String?      @unique @map("razorpay_refund_id")
+  failureReason           String?      @map("failure_reason")
+  processedAt             DateTime?    @map("processed_at")
+  createdAt               DateTime     @default(now()) @map("created_at")
+  updatedAt               DateTime     @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([projectId])
+  @@map("refunds")
+}
+
+model Dispute {
+  id                  String        @id @default(uuid()) @db.Uuid
+  razorpayDisputeId   String        @unique @map("razorpay_dispute_id")
+  paymentId           String        @map("payment_id") @db.Uuid
+  projectId           String        @map("project_id") @db.Uuid
+  status              DisputeStatus
+  currency            CurrencyCode
+  amountMinor         Int           @map("amount_minor")
+  amountDeductedMinor Int           @default(0) @map("amount_deducted_minor")
+  reasonCode          String?       @map("reason_code")
+  respondBy           DateTime?     @map("respond_by")
+  evidenceSubmittedAt DateTime?     @map("evidence_submitted_at")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  @@map("disputes")
+}
+
+/// PRD §17.8 `reserve_entries`.
+model ReserveEntry {
+  id          String        @id @default(uuid()) @db.Uuid
+  projectId   String        @unique @map("project_id") @db.Uuid
+  amountPaise Int           @map("amount_paise")
+  status      ReserveStatus @default(HELD)
+  heldAt      DateTime      @default(now()) @map("held_at")
+  releaseAt   DateTime      @map("release_at")
+  releasedAt  DateTime?     @map("released_at")
+  consumedAt  DateTime?     @map("consumed_at")
+  disputeId   String?       @map("dispute_id") @db.Uuid
+
+  @@index([status, releaseAt])
+  @@map("reserve_entries")
+}
+
+/// RazorpayX linkage for a doer's verified payout destination.
+model DoerPayoutAccount {
+  id                     String              @id @default(uuid()) @db.Uuid
+  doerId                 String              @unique @map("doer_id") @db.Uuid
+  method                 PayoutMethod // existing enum BANK | UPI
+  accountHolderName      String              @map("account_holder_name")
+  maskedIdentifier       String              @map("masked_identifier") // "XXXX1234" / "ab***@okhdfc"
+  detailsEncrypted       String              @map("details_encrypted") // AES-256-GCM, INTERNAL
+  encryptionKeyId        String              @map("encryption_key_id")
+  bankIdentifierHash     String              @map("bank_identifier_hash") // HMAC for blacklist (§12.3)
+  razorpayxContactId     String?             @map("razorpayx_contact_id")
+  razorpayxFundAccountId String?             @unique @map("razorpayx_fund_account_id")
+  status                 PayoutAccountStatus @default(PENDING_VALIDATION)
+  validatedAt            DateTime?           @map("validated_at")
+  createdAt              DateTime            @default(now()) @map("created_at")
+  updatedAt              DateTime            @updatedAt @map("updated_at")
+
+  @@map("doer_payout_accounts")
+}
+
+/// Cumulative FY totals per doer. Row-locked (FOR UPDATE) during TDS computation.
+model DoerFyTotal {
+  id               String   @id @default(uuid()) @db.Uuid
+  doerId           String   @map("doer_id") @db.Uuid
+  financialYear    String   @map("financial_year") // '2026-27'
+  grossPaidPaise   BigInt   @default(0) @map("gross_paid_paise")
+  tdsDeductedPaise BigInt   @default(0) @map("tds_deducted_paise")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@unique([doerId, financialYear])
+  @@map("doer_fy_totals")
+}
+
+/// PRD §17.8 `payouts`. Amount columns immutable after PROCESSING (trigger).
+model Payout {
+  id                      String       @id @default(uuid()) @db.Uuid
+  kind                    PayoutKind
+  doerId                  String       @map("doer_id") @db.Uuid
+  projectDoerId           String?      @map("project_doer_id") @db.Uuid
+  projectId               String?      @map("project_id") @db.Uuid
+  referralId              String?      @unique @map("referral_id") @db.Uuid
+  retryOfId               String?      @unique @map("retry_of_id") @db.Uuid
+  status                  PayoutStatus @default(AWAITING_EXECUTION)
+  grossPaise              Int          @map("gross_paise")
+  tdsPaise                Int?         @map("tds_paise")
+  netPaise                Int?         @map("net_paise")
+  tdsRateBps              Int?         @map("tds_rate_bps")
+  financialYear           String?      @map("financial_year")
+  fyCumulativeBeforePaise BigInt?      @map("fy_cumulative_before_paise")
+  liabilityNote           String?      @map("liability_note")
+  razorpayxPayoutId       String?      @unique @map("razorpayx_payout_id")
+  payoutMode              String?      @map("payout_mode") // IMPS | NEFT | UPI
+  utr                     String?
+  failureReason           String?      @map("failure_reason")
+  eligibleAt              DateTime     @map("eligible_at") // approval / release time (SLA 24h)
+  executedById            String?      @map("executed_by_id") @db.Uuid
+  executedAt              DateTime?    @map("executed_at")
+  processedAt             DateTime?    @map("processed_at")
+  createdAt               DateTime     @default(now()) @map("created_at")
+  updatedAt               DateTime     @updatedAt @map("updated_at")
+
+  // One initial payout per project_doer is enforced by a PARTIAL unique index in raw SQL (§6.4),
+  // because a composite @@unique with nullable retryOfId would not block duplicates (NULLs are distinct).
+  @@index([status, eligibleAt])
+  @@index([doerId, createdAt])
+  @@map("payouts")
+}
+
+model TdsCertificate {
+  id            String   @id @default(uuid()) @db.Uuid
+  doerId        String   @map("doer_id") @db.Uuid
+  financialYear String   @map("financial_year")
+  quarter       Int // 1..4
+  storageKey    String   @map("storage_key")
+  uploadedById  String   @map("uploaded_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([doerId, financialYear, quarter])
+  @@map("tds_certificates")
+}
+
+/// Transactional outbox: written in the same DB tx as the state change.
+model OutboxEvent {
+  id           String       @id @default(uuid()) @db.Uuid
+  eventType    String       @map("event_type")
+  aggregateId  String       @map("aggregate_id")
+  payload      Json // IDs + non-sensitive facts only
+  status       OutboxStatus @default(PENDING)
+  attempts     Int          @default(0)
+  availableAt  DateTime     @default(now()) @map("available_at")
+  dispatchedAt DateTime?    @map("dispatched_at")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
 }

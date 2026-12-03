@@ -29,7 +29,7 @@ describe('UsersService', () => {
       currency: 'INR (₹)',
       milestoneNotify: true,
       supervisorMessageNotify: true,
-      escrowInvoiceNotify: true,
+      paymentInvoiceNotify: true,
       weeklyDigestNotify: false,
     },
   };
@@ -48,15 +48,6 @@ describe('UsersService', () => {
         findMany: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
-      },
-      paymentMethod: {
-        findMany: jest.fn(),
-        findFirst: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
-        updateMany: jest.fn(),
-        delete: jest.fn(),
-        count: jest.fn(),
       },
       $transaction: jest.fn(async (cb) => {
         if (Array.isArray(cb)) return Promise.all(cb);
@@ -168,38 +159,6 @@ describe('UsersService', () => {
           newPassword: 'NewSecret12345!',
         }),
       ).rejects.toThrow(BadRequestException);
-    });
-  });
-
-  describe('paymentMethods', () => {
-    it('should list user payment methods', async () => {
-      prisma.paymentMethod.findMany.mockResolvedValue([
-        { id: 'pm-1', type: 'card', brand: 'Visa', last4: '4242', isDefault: true },
-      ]);
-
-      const result = await service.getPaymentMethods('user-123');
-      expect(result).toHaveLength(1);
-      expect(result[0].brand).toBe('Visa');
-    });
-
-    it('should add a payment method', async () => {
-      prisma.paymentMethod.count.mockResolvedValue(0);
-      prisma.paymentMethod.create.mockResolvedValue({
-        id: 'pm-2',
-        type: 'card',
-        brand: 'Mastercard',
-        last4: '5555',
-        isDefault: true,
-      });
-
-      const result = await service.addPaymentMethod('user-123', {
-        type: 'card',
-        brand: 'Mastercard',
-        last4: '5555',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.paymentMethod.brand).toBe('Mastercard');
     });
   });
 });

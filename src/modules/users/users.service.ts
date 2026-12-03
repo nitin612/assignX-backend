@@ -8,7 +8,6 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { UpdatePersonalInfoDto } from './dto/update-personal-info.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
-import { CreatePaymentMethodDto } from './dto/create-payment-method.dto';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
@@ -37,7 +36,6 @@ export class UsersService {
       ...safeUser,
       name: user.fullName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
       clientTier: 'ENTERPRISE',
-      escrowProtection: '100% Safeguarded',
       activeSupervisorsCount: 4,
       accountManager: {
         name: 'Arjun Mehta',
@@ -256,90 +254,6 @@ export class UsersService {
   }
 
   /**
-   * Get payment methods
-   */
-  async getPaymentMethods(userId: string) {
-    return this.prisma.paymentMethod.findMany({
-      where: { userId },
-      orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
-    });
-  }
-
-  /**
-   * Add payment method
-   */
-  async addPaymentMethod(userId: string, dto: CreatePaymentMethodDto) {
-    if (dto.isDefault) {
-      await this.prisma.paymentMethod.updateMany({
-        where: { userId },
-        data: { isDefault: false },
-      });
-    }
-
-    const count = await this.prisma.paymentMethod.count({ where: { userId } });
-    const isFirst = count === 0;
-
-    const paymentMethod = await this.prisma.paymentMethod.create({
-      data: {
-        userId,
-        type: dto.type,
-        brand: dto.brand,
-        last4: dto.last4,
-        expiryMonth: dto.expiryMonth,
-        expiryYear: dto.expiryYear,
-        bankName: dto.bankName,
-        accountMasked: dto.accountMasked,
-        isDefault: dto.isDefault ?? isFirst,
-      },
-    });
-
-    return {
-      success: true,
-      message: 'Payment method added successfully',
-      paymentMethod,
-    };
-  }
-
-  /**
-   * Set default payment method
-   */
-  async setDefaultPaymentMethod(userId: string, methodId: string) {
-    const item = await this.prisma.paymentMethod.findFirst({
-      where: { id: methodId, userId },
-    });
-    if (!item) throw new NotFoundException('Payment method not found');
-
-    await this.prisma.$transaction([
-      this.prisma.paymentMethod.updateMany({
-        where: { userId },
-        data: { isDefault: false },
-      }),
-      this.prisma.paymentMethod.update({
-        where: { id: methodId },
-        data: { isDefault: true },
-      }),
-    ]);
-
-    return { success: true, message: 'Default payment method updated' };
-  }
-
-  /**
-   * Delete payment method
-   */
-  async deletePaymentMethod(userId: string, methodId: string) {
-    const item = await this.prisma.paymentMethod.findFirst({
-      where: { id: methodId, userId },
-    });
-    if (!item) throw new NotFoundException('Payment method not found');
-
-    await this.prisma.paymentMethod.delete({
-      where: { id: methodId },
-    });
-
-    return { success: true, message: 'Payment method deleted successfully' };
-  }
-
-  /**
    * Get notification preferences
    */
   async getNotificationPreferences(userId: string) {
@@ -350,7 +264,7 @@ export class UsersService {
     return {
       milestoneNotify: profile?.milestoneNotify ?? true,
       supervisorMessageNotify: profile?.supervisorMessageNotify ?? true,
-      escrowInvoiceNotify: profile?.escrowInvoiceNotify ?? true,
+      paymentInvoiceNotify: profile?.paymentInvoiceNotify ?? true,
       weeklyDigestNotify: profile?.weeklyDigestNotify ?? false,
       notifyEmail: profile?.notifyEmail ?? true,
       notifyPush: profile?.notifyPush ?? false,
@@ -385,7 +299,7 @@ export class UsersService {
       preferences: {
         milestoneNotify: profile.milestoneNotify,
         supervisorMessageNotify: profile.supervisorMessageNotify,
-        escrowInvoiceNotify: profile.escrowInvoiceNotify,
+        paymentInvoiceNotify: profile.paymentInvoiceNotify,
         weeklyDigestNotify: profile.weeklyDigestNotify,
         notifyEmail: profile.notifyEmail,
         notifyPush: profile.notifyPush,

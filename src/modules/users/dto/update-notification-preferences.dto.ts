@@ -15,7 +15,7 @@ export class UpdateNotificationPreferencesDto {
   @ApiPropertyOptional({ example: true, default: true })
   @IsOptional()
   @IsBoolean()
-  escrowInvoiceNotify?: boolean;
+  paymentInvoiceNotify?: boolean;
 
   @ApiPropertyOptional({ example: false, default: false })
   @IsOptional()
