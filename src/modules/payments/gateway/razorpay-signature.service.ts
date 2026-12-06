@@ -1,20 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'crypto';
-
-/** Constant-time compare against a lowercase hex digest; false on any length/format mismatch. */
-export function safeEqualHex(expectedHex: string, actual: unknown): boolean {
-  if (
-    typeof actual !== 'string' ||
-    !/^[0-9a-f]+$/.test(actual) ||
-    actual.length !== expectedHex.length
-  ) {
-    return false;
-  }
-  return timingSafeEqual(Buffer.from(expectedHex, 'hex'), Buffer.from(actual, 'hex'));
-}
-
-const hmacHex = (secret: string, data: string | Buffer) =>
-  createHmac('sha256', secret).update(data).digest('hex');
+import { hmacSha256Hex as hmacHex, safeEqualHex } from '../../../common/crypto/hmac.util';
 
 @Injectable()
 export class RazorpaySignatureService {

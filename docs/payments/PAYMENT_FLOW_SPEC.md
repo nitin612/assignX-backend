@@ -1869,7 +1869,7 @@ These details were written from general knowledge of Razorpay APIs and **must be
 |---|---|---|---|---|
 | PAY-00 | Security prerequisites | P0 | ☑ Done (P8 rate limiting closed in PAY-01) | |
 | PAY-01 | Config, env validation, raw body, throttling | P0 | ☑ Done | |
-| PAY-02 | Money/FY/crypto primitives | P0 | ☐ | |
+| PAY-02 | Money/FY/crypto primitives | P0 | ☑ Done (100% branch coverage; `safeEqualHex` moved from the gateway to `common/crypto`) | |
 | PAY-03 | Prisma schema & migration | P0 | ☑ Done (migration generated via `migrate diff`; DB integration test `test/payments-schema.e2e-spec.ts` needs TEST_DATABASE_URL) | |
 | PAY-04 | Gateway wrapper | P0 | ☑ Done (fetch-based, no SDK dep) | |
 | PAY-05 | Ledger, audit, outbox, config | P0 | ☐ | |
