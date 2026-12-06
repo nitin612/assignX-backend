@@ -42,6 +42,7 @@
 ### Definition of Done (applies to every task)
 
 - [ ] Follows existing structure: `src/modules/<feature>/<feature>.{module,controller,service}.ts`, `dto/` with `class-validator` + `@nestjs/swagger` decorators, `PrismaService` injected, `*.service.spec.ts` with mocked Prisma.
+- [ ] **Every new endpoint has full Swagger documentation** so a frontend dev knows what to send and why: `@ApiTags`; `@ApiOperation` with `summary` + a `description` saying who calls it, from which screen, and why; `@ApiBearerAuth`; a request DTO where every field has `@ApiProperty` with `description` (purpose, units: paise / basis points), `example` and allowed range/enum; `@ApiBody` examples for non-trivial payloads; a response **class** DTO (not an interface) in `@ApiOkResponse`/`@ApiCreatedResponse` with a described, exampled property each; `@ApiResponse` for every error status with the reason, using `ApiErrorResponseDto` (`src/common/dto/api-error-response.dto.ts`); `@ApiIdempotencyKeyHeader()` wherever `@IdempotencyKey()` is used. Verify it renders at `/api/v1/docs`. Reference example: `src/modules/payments/ledger/admin-payments-config.controller.ts`.
 - [ ] Every new endpoint declares auth (`JwtAuthGuard` + `RolesGuard` + `@Roles(...)`), or is explicitly public with a written reason (webhooks only).
 - [ ] Ownership checked server-side; a resource the caller does not own returns **404, never 403** (`PRD FR-PR-002`, `NFR-013`).
 - [ ] Responses are built by an explicit mapper (allowlist). **Never return a Prisma entity directly.**
@@ -1872,7 +1873,7 @@ These details were written from general knowledge of Razorpay APIs and **must be
 | PAY-02 | Money/FY/crypto primitives | P0 | ☑ Done (100% branch coverage; `safeEqualHex` moved from the gateway to `common/crypto`) | |
 | PAY-03 | Prisma schema & migration | P0 | ☑ Done (migration generated via `migrate diff`; DB integration test `test/payments-schema.e2e-spec.ts` needs TEST_DATABASE_URL) | |
 | PAY-04 | Gateway wrapper | P0 | ☑ Done (fetch-based, no SDK dep) | |
-| PAY-05 | Ledger, audit, outbox, config | P0 | ☐ | |
+| PAY-05 | Ledger, audit, outbox, config | P0 | ☑ Done (outbox dispatcher itself is PAY-27; DB integration test `test/payments-ledger.e2e-spec.ts`) | |
 | PAY-06 | Credits & holds | P0 | ☐ | |
 | PAY-07 | Payment summary & intent | P0 | ☐ | |
 | PAY-08 | Webhook ingestion | P0 | ☐ | |
