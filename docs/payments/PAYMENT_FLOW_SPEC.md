@@ -1875,7 +1875,7 @@ These details were written from general knowledge of Razorpay APIs and **must be
 | PAY-04 | Gateway wrapper | P0 | ☑ Done (fetch-based, no SDK dep) | |
 | PAY-05 | Ledger, audit, outbox, config | P0 | ☑ Done (outbox dispatcher itself is PAY-27; DB integration test `test/payments-ledger.e2e-spec.ts`) | |
 | PAY-06 | Credits & holds | P0 | ☑ Done (`GET /credits`, `hold`/`release`, `computeCreditsApplication`; DB integration test `test/payments-credits.e2e-spec.ts` needs TEST_DATABASE_URL) | |
-| PAY-07 | Payment summary & intent | P0 | ☐ | |
+| PAY-07 | Payment summary & intent | P0 | ☑ Done (`GET /projects/:id/payment-summary`, `POST /projects/:id/payment-intent`; `CheckoutService.supersedeLiveOrdersForProject` is the hook Projects must call from quote-update/cancel transactions; DB integration test `test/payments-checkout.e2e-spec.ts` needs TEST_DATABASE_URL) | |
 | PAY-08 | Webhook ingestion | P0 | ☐ | |
 | PAY-09 | payment.captured handler | P0 | ☐ | |
 | PAY-10 | Other payment events | P0 | ☐ | |

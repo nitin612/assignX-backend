@@ -27,6 +27,17 @@ function assertNonNegativeInt(value: number, name: string): void {
 }
 
 /**
+ * The most credits a quote could ever take, ignoring the client's balance: `capBps` of the quote,
+ * rounded down. Shown on the payment summary as "up to ₹X can be paid with credits".
+ */
+export function maxCreditsMinor(quoteMinor: number, capBps: number): number {
+  assertNonNegativeInt(quoteMinor, 'quoteMinor');
+  assertNonNegativeInt(capBps, 'capBps');
+  if (capBps > BPS_DENOMINATOR) throw new MoneyError('capBps cannot exceed 10000 (100%)');
+  return toSafeNumber((BigInt(quoteMinor) * BigInt(capBps)) / BigInt(BPS_DENOMINATOR));
+}
+
+/**
  * How many credits can be applied to a quote (spec §10.1, rule M12).
  *
  * The result is the smaller of (a) the cap, normally 30% of the quote, and (b) the whole credit
