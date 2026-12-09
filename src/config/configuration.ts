@@ -19,6 +19,12 @@ export default () => ({
       ? process.env.CORS_ORIGINS.split(',').map((origin) => origin.trim())
       : ['http://localhost:3000'],
   },
+  web: {
+    /** Public URL of the client web app; used to build links such as the referral signup link. */
+    baseUrl:
+      optional(process.env.WEB_APP_URL) ??
+      (process.env.CORS_ORIGINS?.split(',')[0]?.trim() || 'http://localhost:3000'),
+  },
   api: {
     prefix: process.env.API_PREFIX || 'api/v1',
   },
