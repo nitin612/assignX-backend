@@ -111,6 +111,25 @@ describe('WorkController', () => {
     expect(workService.quickCreate).toHaveBeenCalledWith(dto, undefined);
   });
 
+  it('treats a token from a signed-out session as a guest on quick create (W3)', async () => {
+    const jwt = (controller as any).jwtService;
+    const prisma = (controller as any).prisma;
+    jwt.verifyAsync.mockResolvedValue({ sub: 'user-123', sid: 'sess-1', role: 'CLIENT' });
+    prisma.refreshToken = {
+      findUnique: jest.fn().mockResolvedValue({
+        userId: 'user-123',
+        isRevoked: true,
+        expiresAt: new Date(Date.now() + 60_000),
+      }),
+    };
+    const dto = { outcomeDescription: 'Fast MVP', category: 'Website Development' };
+    const req = { headers: { authorization: 'Bearer t' } } as any;
+
+    await controller.quickCreate(req, dto);
+
+    expect(workService.quickCreate).toHaveBeenCalledWith(dto, undefined);
+  });
+
   it('should get drafts', async () => {
     const res = await controller.getDrafts(mockUserPayload);
     expect(res).toHaveLength(1);

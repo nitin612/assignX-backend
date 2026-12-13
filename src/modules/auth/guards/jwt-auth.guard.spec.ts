@@ -23,6 +23,9 @@ describe('JwtAuthGuard', () => {
       user: {
         findUnique: jest.fn(),
       },
+      refreshToken: {
+        findUnique: jest.fn(),
+      },
     };
 
     guard = new JwtAuthGuard(jwtService, reflector, configService, prisma);
@@ -67,5 +70,78 @@ describe('JwtAuthGuard', () => {
     const context = createMockContext('Bearer valid-token');
     const result = await guard.canActivate(context);
     expect(result).toBe(true);
+  });
+
+  describe('signed-out sessions (W3)', () => {
+    const activeUser = {
+      id: 'user-1',
+      email: 'user@example.com',
+      role: Role.CLIENT,
+      fullName: 'User One',
+      status: UserStatus.ACTIVE,
+    };
+    const inOneHour = () => new Date(Date.now() + 60 * 60 * 1000);
+
+    beforeEach(() => {
+      reflector.getAllAndOverride.mockReturnValue(false);
+      prisma.user.findUnique.mockResolvedValue(activeUser);
+    });
+
+    it('rejects a token whose session was signed out', async () => {
+      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1', sid: 'sess-1' });
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        userId: 'user-1',
+        isRevoked: true,
+        expiresAt: inOneHour(),
+      });
+
+      await expect(guard.canActivate(createMockContext('Bearer t'))).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rejects a token whose session has expired', async () => {
+      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1', sid: 'sess-1' });
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        userId: 'user-1',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() - 1000),
+      });
+
+      await expect(guard.canActivate(createMockContext('Bearer t'))).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('rejects a token whose session belongs to another user', async () => {
+      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1', sid: 'sess-1' });
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        userId: 'someone-else',
+        isRevoked: false,
+        expiresAt: inOneHour(),
+      });
+
+      await expect(guard.canActivate(createMockContext('Bearer t'))).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('accepts a token with an active session and exposes the session id', async () => {
+      jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1', sid: 'sess-1' });
+      prisma.refreshToken.findUnique.mockResolvedValue({
+        userId: 'user-1',
+        isRevoked: false,
+        expiresAt: inOneHour(),
+      });
+      const request: any = { headers: { authorization: 'Bearer t' } };
+      const context: any = {
+        getHandler: jest.fn(),
+        getClass: jest.fn(),
+        switchToHttp: () => ({ getRequest: () => request }),
+      };
+
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(request.user.sid).toBe('sess-1');
+    });
   });
 });

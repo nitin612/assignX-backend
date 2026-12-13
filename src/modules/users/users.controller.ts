@@ -9,10 +9,14 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Role } from '@prisma/client';
 import { UsersService } from './users.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser, JwtPayload } from '../auth/decorators/current-user.decorator';
 import { UpdatePersonalInfoDto } from './dto/update-personal-info.dto';
 import { UpdateAvatarDto } from './dto/update-avatar.dto';
@@ -20,9 +24,14 @@ import { ChangePasswordDto } from './dto/change-password.dto';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 import { UpdateNotificationPreferencesDto } from './dto/update-notification-preferences.dto';
 
+const CLIENTS_ONLY = {
+  status: 403,
+  description: 'Only clients have company details and notification preferences',
+};
+
 @ApiTags('Users')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
@@ -63,10 +72,12 @@ export class UsersController {
     @CurrentUser() user: JwtPayload,
     @Body() dto: ChangePasswordDto,
   ) {
-    return this.usersService.changePassword(user.sub, dto);
+    return this.usersService.changePassword(user.sub, dto, user.sid);
   }
 
   @Get('me/company')
+  @Roles(Role.CLIENT)
+  @ApiResponse(CLIENTS_ONLY)
   @ApiOperation({ summary: 'Get company entity, GSTIN and address details' })
   @ApiResponse({ status: 200, description: 'Company details retrieved' })
   async getCompany(@CurrentUser() user: JwtPayload) {
@@ -74,6 +85,8 @@ export class UsersController {
   }
 
   @Put('me/company')
+  @Roles(Role.CLIENT)
+  @ApiResponse(CLIENTS_ONLY)
   @ApiOperation({ summary: 'Update company entity and GSTIN details' })
   @ApiResponse({ status: 200, description: 'Company details updated' })
   async updateCompany(
@@ -87,20 +100,20 @@ export class UsersController {
   @ApiOperation({ summary: 'List active sessions for authenticated user' })
   @ApiResponse({ status: 200, description: 'Sessions retrieved' })
   async getSessions(@CurrentUser() user: JwtPayload) {
-    return this.usersService.getSessions(user.sub);
+    return this.usersService.getSessions(user.sub, user.sid);
   }
 
   @Delete('me/sessions/:id')
   @ApiOperation({ summary: 'Revoke an active session' })
   @ApiResponse({ status: 200, description: 'Session revoked' })
-  async revokeSession(
-    @CurrentUser() user: JwtPayload,
-    @Param('id') id: string,
-  ) {
+  @ApiResponse({ status: 404, description: 'Session not found, already signed out, or expired' })
+  async revokeSession(@CurrentUser() user: JwtPayload, @Param('id', ParseUUIDPipe) id: string) {
     return this.usersService.revokeSession(user.sub, id);
   }
 
   @Get('me/notification-preferences')
+  @Roles(Role.CLIENT)
+  @ApiResponse(CLIENTS_ONLY)
   @ApiOperation({ summary: 'Get milestone and email notification preferences' })
   @ApiResponse({ status: 200, description: 'Preferences retrieved' })
   async getNotificationPreferences(@CurrentUser() user: JwtPayload) {
@@ -108,6 +121,8 @@ export class UsersController {
   }
 
   @Put('me/notification-preferences')
+  @Roles(Role.CLIENT)
+  @ApiResponse(CLIENTS_ONLY)
   @ApiOperation({ summary: 'Update notification and weekly digest preferences' })
   @ApiResponse({ status: 200, description: 'Preferences updated' })
   async updateNotificationPreferences(

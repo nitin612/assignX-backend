@@ -32,6 +32,8 @@ import { UpdateDraftDto } from './dto/update-draft.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser, JwtPayload } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
+import { isSessionActive } from '../auth/utils/session.util';
+import { PrismaService } from '../../database/prisma/prisma.service';
 
 @ApiTags('Work')
 @Controller('work')
@@ -40,6 +42,7 @@ export class WorkController {
     private readonly workService: WorkService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Public()
@@ -110,6 +113,10 @@ export class WorkController {
           'super-secret-assignx-jwt-key-2026',
         );
         const payload = await this.jwtService.verifyAsync(token, { secret });
+        // A signed-out session falls back to guest mode, like an invalid token.
+        if (!(await isSessionActive(this.prisma, payload))) {
+          throw new Error('session signed out');
+        }
         currentUser = {
           sub: payload.sub,
           email: payload.email,

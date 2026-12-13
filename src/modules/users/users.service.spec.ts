@@ -48,6 +48,7 @@ describe('UsersService', () => {
         findMany: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       $transaction: jest.fn(async (cb) => {
         if (Array.isArray(cb)) return Promise.all(cb);
@@ -128,6 +129,47 @@ describe('UsersService', () => {
     });
   });
 
+  describe('getSessions', () => {
+    it('marks only the session the request was made from as current (W2)', async () => {
+      prisma.refreshToken.findMany.mockResolvedValue([
+        { id: 'newest', userAgent: null, ipAddress: null },
+        { id: 'mine', userAgent: null, ipAddress: null },
+      ]);
+
+      const result = await service.getSessions('user-123', 'mine');
+
+      expect(result.find((s) => s.id === 'mine')?.isCurrent).toBe(true);
+      expect(result.find((s) => s.id === 'newest')?.isCurrent).toBe(false);
+    });
+  });
+
+  describe('revokeSession', () => {
+    it('only looks up active (not signed-out, not expired) sessions of this user (W10)', async () => {
+      prisma.refreshToken.findFirst.mockResolvedValue(null);
+
+      await expect(service.revokeSession('user-123', 'sess-1')).rejects.toThrow(
+        NotFoundException,
+      );
+
+      const where = prisma.refreshToken.findFirst.mock.calls[0][0].where;
+      expect(where).toMatchObject({ id: 'sess-1', userId: 'user-123', isRevoked: false });
+      expect(where.expiresAt.gt).toBeInstanceOf(Date);
+    });
+
+    it('signs out an active session', async () => {
+      prisma.refreshToken.findFirst.mockResolvedValue({ id: 'sess-1', userId: 'user-123' });
+      prisma.refreshToken.update.mockResolvedValue({});
+
+      const result = await service.revokeSession('user-123', 'sess-1');
+
+      expect(result.success).toBe(true);
+      expect(prisma.refreshToken.update).toHaveBeenCalledWith({
+        where: { id: 'sess-1' },
+        data: { isRevoked: true },
+      });
+    });
+  });
+
   describe('changePassword', () => {
     it('should verify current password and update new password', async () => {
       const hashed = await bcrypt.hash('OldSecret123!', 10);
@@ -144,6 +186,56 @@ describe('UsersService', () => {
 
       expect(result.success).toBe(true);
       expect(prisma.user.update).toHaveBeenCalled();
+    });
+
+    it('signs out every other device but keeps the current one (W4)', async () => {
+      const hashed = await bcrypt.hash('OldSecret123!', 10);
+      prisma.user.findUnique.mockResolvedValue({ ...mockUser, passwordHash: hashed });
+      prisma.user.update.mockResolvedValue({});
+      prisma.refreshToken.updateMany = jest.fn().mockResolvedValue({ count: 2 });
+
+      const result = await service.changePassword(
+        'user-123',
+        { currentPassword: 'OldSecret123!', newPassword: 'NewSecret12345!' },
+        'current-sess',
+      );
+
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-123', isRevoked: false, id: { not: 'current-sess' } },
+        data: { isRevoked: true },
+      });
+      expect(result.otherSessionsSignedOut).toBe(2);
+    });
+
+    it('signs out all devices when the current session is unknown (W4)', async () => {
+      const hashed = await bcrypt.hash('OldSecret123!', 10);
+      prisma.user.findUnique.mockResolvedValue({ ...mockUser, passwordHash: hashed });
+      prisma.user.update.mockResolvedValue({});
+      prisma.refreshToken.updateMany = jest.fn().mockResolvedValue({ count: 3 });
+
+      await service.changePassword('user-123', {
+        currentPassword: 'OldSecret123!',
+        newPassword: 'NewSecret12345!',
+      });
+
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { userId: 'user-123', isRevoked: false },
+        data: { isRevoked: true },
+      });
+    });
+
+    it('does not sign anyone out when the current password is wrong (W4)', async () => {
+      const hashed = await bcrypt.hash('OldSecret123!', 10);
+      prisma.user.findUnique.mockResolvedValue({ ...mockUser, passwordHash: hashed });
+      prisma.refreshToken.updateMany = jest.fn();
+
+      await expect(
+        service.changePassword('user-123', {
+          currentPassword: 'WrongPassword!',
+          newPassword: 'NewSecret12345!',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
     });
 
     it('should reject if current password is wrong', async () => {
