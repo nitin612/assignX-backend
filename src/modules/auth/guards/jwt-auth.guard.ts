@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../../database/prisma/prisma.service';
 import { UserStatus } from '@prisma/client';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
+import { isSessionActive } from '../utils/session.util';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -52,11 +53,16 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Account is not active or has been suspended');
       }
 
+      if (!(await isSessionActive(this.prisma, payload))) {
+        throw new UnauthorizedException('Session has been signed out');
+      }
+
       request.user = {
         sub: user.id,
         email: user.email,
         role: user.role,
         fullName: user.fullName || '',
+        ...(payload.sid && { sid: payload.sid }),
       };
 
       return true;

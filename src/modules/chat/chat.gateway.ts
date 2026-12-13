@@ -15,6 +15,7 @@ import { validate } from 'class-validator';
 import type { Namespace, Socket } from 'socket.io';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { JwtPayload } from '../auth/decorators/current-user.decorator';
+import { isSessionActive } from '../auth/utils/session.util';
 import { ChatAccessService } from './chat-access.service';
 import { ChatRealtimeService, ChatRooms } from './chat-realtime.service';
 import { ChatRateLimitException, ChatService } from './chat.service';
@@ -113,13 +114,14 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : raw;
 
     const secret = this.config.get<string>('JWT_SECRET', 'super-secret-assignx-jwt-key-2026');
-    const payload = await this.jwt.verifyAsync<{ sub: string }>(token, { secret });
+    const payload = await this.jwt.verifyAsync<{ sub: string; sid?: string }>(token, { secret });
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, email: true, role: true, fullName: true, status: true },
     });
     if (!user || user.status !== UserStatus.ACTIVE) throw new Error('inactive');
+    if (!(await isSessionActive(this.prisma, payload))) throw new Error('session signed out');
 
     return { sub: user.id, email: user.email, role: user.role, fullName: user.fullName ?? '' };
   }

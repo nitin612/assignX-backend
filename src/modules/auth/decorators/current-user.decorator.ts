@@ -5,6 +5,8 @@ export interface JwtPayload {
   email: string;
   role: string;
   fullName?: string | null;
+  /** Id of the signed-in device session (refresh token) this access token belongs to. */
+  sid?: string;
 }
 
 export const CurrentUser = createParamDecorator(

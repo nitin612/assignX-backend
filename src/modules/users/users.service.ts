@@ -124,7 +124,7 @@ export class UsersService {
   /**
    * Change password
    */
-  async changePassword(userId: string, dto: ChangePasswordDto) {
+  async changePassword(userId: string, dto: ChangePasswordDto, currentSessionId?: string) {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || !user.passwordHash) {
       throw new UnauthorizedException('User credentials not found');
@@ -136,14 +136,28 @@ export class UsersService {
     }
 
     const newHash = await bcrypt.hash(dto.newPassword, 10);
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { passwordHash: newHash },
-    });
+
+    // Sign out every other device. The device that changed the password stays
+    // signed in; if we can't tell which one that is, all are signed out.
+    const [, revoked] = await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: { passwordHash: newHash },
+      }),
+      this.prisma.refreshToken.updateMany({
+        where: {
+          userId,
+          isRevoked: false,
+          ...(currentSessionId && { id: { not: currentSessionId } }),
+        },
+        data: { isRevoked: true },
+      }),
+    ]);
 
     return {
       success: true,
       message: 'Password updated successfully.',
+      otherSessionsSignedOut: revoked.count,
     };
   }
 
@@ -214,7 +228,7 @@ export class UsersService {
   /**
    * Get active sessions
    */
-  async getSessions(userId: string) {
+  async getSessions(userId: string, currentSessionId?: string) {
     const sessions = await this.prisma.refreshToken.findMany({
       where: { userId, isRevoked: false, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
@@ -227,9 +241,9 @@ export class UsersService {
       },
     });
 
-    return sessions.map((s, index) => ({
+    return sessions.map((s) => ({
       ...s,
-      isCurrent: index === 0,
+      isCurrent: s.id === currentSessionId,
       device: s.userAgent || 'Chrome on Windows 11',
       location: s.ipAddress || 'Mumbai, India',
     }));
@@ -239,8 +253,10 @@ export class UsersService {
    * Revoke session
    */
   async revokeSession(userId: string, sessionId: string) {
+    // Only an active session can be signed out; an already signed-out or
+    // expired one is reported as not found.
     const session = await this.prisma.refreshToken.findFirst({
-      where: { id: sessionId, userId },
+      where: { id: sessionId, userId, isRevoked: false, expiresAt: { gt: new Date() } },
     });
 
     if (!session) throw new NotFoundException('Session not found');

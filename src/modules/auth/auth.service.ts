@@ -576,6 +576,7 @@ export class AuthService {
         email: tokenRecord.user.email,
         role: tokenRecord.user.role,
         fullName: tokenRecord.user.fullName || '',
+        sid: tokenRecord.id,
       },
       {
         secret: this.configService.getOrThrow<string>('JWT_SECRET'),
@@ -689,22 +690,27 @@ export class AuthService {
 
     const secret = this.configService.getOrThrow<string>('JWT_SECRET');
 
-    const accessToken = await this.jwtService.signAsync(payload, {
-      secret,
-      expiresIn: '1d',
-    });
-
     const refreshToken = crypto.randomBytes(40).toString('hex');
     const days = rememberMe ? 30 : 1;
     const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
 
-    await this.prisma.refreshToken.create({
+    // Create the session first so the access token can carry its id (sid).
+    const session = await this.prisma.refreshToken.create({
       data: {
         userId: user.id,
         tokenHash: this.sha256(refreshToken),
         expiresAt,
       },
+      select: { id: true },
     });
+
+    const accessToken = await this.jwtService.signAsync(
+      { ...payload, sid: session.id },
+      {
+        secret,
+        expiresIn: '1d',
+      },
+    );
 
     return {
       accessToken,

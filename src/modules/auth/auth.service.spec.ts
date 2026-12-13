@@ -58,7 +58,7 @@ describe('AuthService', () => {
         updateMany: jest.fn(),
       },
       refreshToken: {
-        create: jest.fn(),
+        create: jest.fn().mockResolvedValue({ id: 'sess-new' }),
         findUnique: jest.fn(),
         updateMany: jest.fn(),
       },
@@ -449,6 +449,36 @@ describe('AuthService', () => {
       ).rejects.toThrow(NotImplementedException);
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
       expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('session id in access tokens (W3)', () => {
+    it('signs the new access token with the id of the session it created', async () => {
+      await service.generateTokens(
+        { id: 'user-1', email: 'u@example.com', role: Role.CLIENT, fullName: 'U' },
+        true,
+      );
+
+      expect(jwtService.signAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: 'user-1', sid: 'sess-new' }),
+        expect.anything(),
+      );
+    });
+
+    it('signs a refreshed access token with the id of the session being refreshed', async () => {
+      prisma.refreshToken.findUnique = jest.fn().mockResolvedValue({
+        id: 'sess-9',
+        isRevoked: false,
+        expiresAt: new Date(Date.now() + 60_000),
+        user: { id: 'user-1', email: 'u@example.com', role: Role.CLIENT, fullName: 'U', status: 'ACTIVE' },
+      });
+
+      await service.refreshToken({ refreshToken: 'raw-token' });
+
+      expect(jwtService.signAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: 'user-1', sid: 'sess-9' }),
+        expect.anything(),
+      );
     });
   });
 
