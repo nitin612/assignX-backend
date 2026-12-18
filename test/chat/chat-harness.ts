@@ -96,19 +96,9 @@ export function nextEvent<T = SerializedMessage>(
   });
 }
 
-/**
- * `chat:join` the way the AssignX client does: retry while the gateway still answers 401
- * because it has not finished authenticating the new socket. CH-008 removes that race;
- * its test sends a single join and expects it to succeed.
- */
+/** One `chat:join`. Since CH-008 a join right after connect no longer needs a retry. */
 export async function joinProject(socket: Socket, projectId: string): Promise<ChatAck> {
-  let ack: ChatAck = { ok: false };
-  for (let attempt = 0; attempt < 10; attempt++) {
-    ack = (await socket.emitWithAck('chat:join', { projectId })) as ChatAck;
-    if (ack.ok || ack.error?.status !== 401) return ack;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  return ack;
+  return (await socket.emitWithAck('chat:join', { projectId })) as ChatAck;
 }
 
 /** The gateway's acknowledgement shape (chat.gateway.ts `Ack`). */
