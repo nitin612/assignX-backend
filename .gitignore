@@ -34,3 +34,7 @@ prisma/migrations/**/migration_lock.toml
 # File uploads
 uploads/
 storage/
+
+# Chat test fixtures (CH-006)
+prisma/seed-chat.out.json
+.tmp/
