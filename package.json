@@ -18,6 +18,7 @@
     "test:cov": "jest --coverage",
     "test:debug": "jest --runInBand --detectOpenHandles",
     "test:e2e": "jest --config ./test/jest-e2e.json",
+    "test:screening-eval": "jest --config ./test/jest-e2e.json --testRegex \"eval-spec\\.ts$\"",
     "prisma:generate": "npx prisma generate",
     "prisma:migrate:dev": "npx prisma migrate dev",
     "prisma:migrate:deploy": "npx prisma migrate deploy",

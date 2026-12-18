@@ -100,7 +100,7 @@ export class ChatScreeningService {
 
   constructor(private readonly config: ConfigService) {
     this.model = this.config.get<string>('chat.screeningModel', 'claude-haiku-5-5');
-    this.timeoutMs = this.config.get<number>('chat.screeningTimeoutMs', 4000);
+    this.timeoutMs = this.config.get<number>('chat.screeningTimeoutMs', 2000);
     this.enabled = this.config.get<boolean>('chat.screeningEnabled', false);
     if (!this.enabled) {
       this.logger.warn(

@@ -136,6 +136,25 @@ export function validateEnv(env: RawEnv): RawEnv {
     errors.push('COMPANY_STATE_CODE must be a 2-digit GST state code');
   }
 
+  // --- Chat screening (CH-001, PRD §13.4) ---
+  // Unscreened chat would let contact details and expert identities through, so production
+  // never runs without it. Other environments may switch it off for local work.
+  if (nodeEnv === 'production') {
+    const enabled = str(env, 'CHAT_SCREENING_ENABLED') === 'true';
+    if (!enabled || str(env, 'ANTHROPIC_API_KEY') === undefined) {
+      errors.push(
+        'Chat screening must be enabled in production (CHAT_SCREENING_ENABLED=true and ANTHROPIC_API_KEY set)',
+      );
+    }
+  }
+  const screeningTimeout = str(env, 'CHAT_SCREENING_TIMEOUT_MS');
+  if (
+    screeningTimeout !== undefined &&
+    !(/^\d+$/.test(screeningTimeout) && +screeningTimeout >= 1 && +screeningTimeout <= 60_000)
+  ) {
+    errors.push('CHAT_SCREENING_TIMEOUT_MS must be an integer between 1 and 60000');
+  }
+
   if (errors.length > 0) {
     throw new Error(
       `Environment validation failed:\n${errors.map((e) => `  - ${e}`).join('\n')}\n` +
