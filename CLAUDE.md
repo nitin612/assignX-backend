@@ -43,6 +43,6 @@ Used by the team skills (/write-spec, /document-feature, /create-tickets, /chang
 | notifications | none yet | src/modules/notifications |
 | support-tickets | none yet | src/modules/tickets |
 | work | none yet | src/modules/work |
-| chat | none yet (plan in docs/chat-module-plan.md) | src/modules/chat, src/common/adapters |
+| chat | docs/chat-api-contract.md (plan in docs/superpowers/plans/2026-12-18-chat-module.md) | src/modules/chat, src/common/adapters |
 | payments | none yet (flow spec in docs/payments/PAYMENT_FLOW_SPEC.md) | src/modules/payments, src/config |
 | platform | none yet | src/main.ts, src/common, src/config, src/modules/health, prisma |
