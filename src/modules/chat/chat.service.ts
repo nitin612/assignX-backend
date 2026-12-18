@@ -117,7 +117,7 @@ export class ChatService {
 
   private assertWritable(access: ChatAccess, channel: ChatChannel): MessageSenderRole {
     this.assertReadable(access, channel);
-    if (access.readOnly) {
+    if (access.blocked[channel] === 'read_only') {
       throw new UnprocessableEntityException('This conversation is closed');
     }
     if (!access.senderRole || !access.writable.includes(channel)) {
@@ -148,7 +148,11 @@ export class ChatService {
     });
 
     const participants: Array<Record<string, unknown>> = [
-      { role: 'client', label: access.audience === 'client' ? null : 'Client', isYou: access.audience === 'client' },
+      {
+        role: 'client',
+        label: access.audience === 'client' ? null : 'Client',
+        isYou: access.audience === 'client',
+      },
       {
         role: 'coordinator',
         label: access.audience === 'doer' ? 'Supervisor' : 'Coordinator',
@@ -172,6 +176,8 @@ export class ChatService {
     const channelInfo = (c: ChatChannel) => ({
       canRead: access.readable.includes(c),
       canSend: access.writable.includes(c) && access.senderRole !== null,
+      // Why the composer is disabled (CH-007); null when sendable or the channel is not readable.
+      blockedReason: access.readable.includes(c) ? (access.blocked[c] ?? null) : null,
     });
 
     return {
@@ -656,7 +662,8 @@ export class ChatService {
   async uploadAttachment(user: JwtPayload, projectIdOrCode: string, file: UploadedChatFile) {
     const access = await this.access.resolve(projectIdOrCode, user);
     if (access.readOnly) throw new UnprocessableEntityException('This conversation is closed');
-    if (!access.senderRole || access.writable.length === 0) throw new ForbiddenException('Not permitted');
+    if (!access.senderRole || access.writable.length === 0)
+      throw new ForbiddenException('Not permitted');
 
     if (!file?.buffer) throw new BadRequestException('File is required');
     const size = file.size ?? file.buffer.length;
@@ -732,7 +739,10 @@ export class ChatService {
   private cleanFileName(name: string | undefined): string {
     const base = path.basename((name ?? '').replace(/\\/g, '/'));
     // eslint-disable-next-line no-control-regex
-    const cleaned = base.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '').trim().slice(0, 200);
+    const cleaned = base
+      .replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '')
+      .trim()
+      .slice(0, 200);
     return cleaned || 'attachment';
   }
 

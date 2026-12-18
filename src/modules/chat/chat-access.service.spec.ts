@@ -18,10 +18,17 @@ const user = (sub: string, role: Role) => ({ sub, role, email: `${sub}@x.test` }
 
 describe('ChatAccessService', () => {
   const findFirst = jest.fn();
-  const prisma = { projectDoer: { findFirst } } as any;
+  const ticketFindFirst = jest.fn();
+  const prisma = {
+    projectDoer: { findFirst },
+    supportTicket: { findFirst: ticketFindFirst },
+  } as any;
   const service = new ChatAccessService(prisma);
 
-  beforeEach(() => findFirst.mockReset());
+  beforeEach(() => {
+    findFirst.mockReset();
+    ticketFindFirst.mockReset();
+  });
 
   it('gives the owning client the client channel only', async () => {
     const a = await service.resolveForProject(project(), user('client-1', Role.CLIENT));
@@ -71,10 +78,77 @@ describe('ChatAccessService', () => {
     expect(a.writable).toContain(ChatChannel.CLIENT);
   });
 
-  it('lets support post only in the client channel', async () => {
+  it('lets support post only in the client channel, and only during an open ticket', async () => {
+    ticketFindFirst.mockResolvedValue({ id: 't-1' });
     const a = await service.resolveForProject(project(), user('sup-x', Role.SUPPORT));
     expect(a.senderRole).toBe(MessageSenderRole.SUPPORT);
     expect(a.writable).toEqual([ChatChannel.CLIENT]);
+    expect(ticketFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          projectId: { in: ['proj-1', 'AX-000123'] },
+          status: { not: 'Resolved' },
+        }),
+      }),
+    );
+  });
+
+  /**
+   * CH-007: who may post where, by project stage (PRD §13.1, §11.3, permission matrix).
+   * `-` means the channel is writable; anything else is the blocked reason.
+   */
+  describe('posting rules (CH-007)', () => {
+    const PRE = ProjectStatus.AWAITING_QUOTE;
+    const POST = ProjectStatus.IN_PROGRESS;
+    const DONE = ProjectStatus.COMPLETED;
+
+    type Row = [string, Role, string, ProjectStatus, string, string];
+    const rows: Row[] = [
+      // label,                 role,            user,       status, client,                    internal
+      ['client pre-payment', Role.CLIENT, 'client-1', PRE, '-', 'n/a'],
+      ['client in progress', Role.CLIENT, 'client-1', POST, '-', 'n/a'],
+      ['client completed', Role.CLIENT, 'client-1', DONE, 'read_only', 'n/a'],
+      ['QQD pre-payment', Role.QQD, 'qqd-1', PRE, '-', 'read_only_role'],
+      ['QQD after payment', Role.QQD, 'qqd-1', POST, 'coordinator_handed_over', 'read_only_role'],
+      [
+        'supervisor pre-payment',
+        Role.SUPERVISOR,
+        'sup-1',
+        PRE,
+        'not_coordinator_yet',
+        'not_coordinator_yet',
+      ],
+      ['supervisor in progress', Role.SUPERVISOR, 'sup-1', POST, '-', '-'],
+      ['supervisor completed', Role.SUPERVISOR, 'sup-1', DONE, 'read_only', 'read_only'],
+      ['doer pre-payment', Role.DOER, 'doer-1', PRE, 'not_started', 'not_started'],
+      ['doer in progress', Role.DOER, 'doer-1', POST, '-', '-'],
+      ['support, no open ticket', Role.SUPPORT, 'sp-1', POST, 'no_open_ticket', 'read_only_role'],
+      ['admin', Role.ADMIN, 'admin-1', POST, 'read_only_role', 'read_only_role'],
+      ['admin completed', Role.ADMIN, 'admin-1', DONE, 'read_only_role', 'read_only_role'],
+    ];
+
+    it.each(rows)('%s', async (_label, role, sub, status, client, internal) => {
+      findFirst.mockResolvedValue({
+        discipline: 'Design',
+        doer: { doerProfile: { doerCode: 'D-1' } },
+      });
+      ticketFindFirst.mockResolvedValue(null);
+      const a = await service.resolveForProject(project({ status }), user(sub, role));
+
+      const check = (channel: ChatChannel, expected: string) => {
+        if (expected === 'n/a') {
+          expect(a.readable).not.toContain(channel);
+        } else if (expected === '-') {
+          expect(a.writable).toContain(channel);
+          expect(a.blocked[channel]).toBeUndefined();
+        } else {
+          expect(a.writable).not.toContain(channel);
+          expect(a.blocked[channel]).toBe(expected);
+        }
+      };
+      check(ChatChannel.CLIENT, client);
+      check(ChatChannel.INTERNAL, internal);
+    });
   });
 
   it('lets admins read and moderate but never send', async () => {

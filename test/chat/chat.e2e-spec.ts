@@ -103,6 +103,76 @@ describe('Chat (e2e)', () => {
     expect(stored.state).toBe(MessageState.APPROVED);
   });
 
+  describe('posting rules (CH-007)', () => {
+    const send = (
+      role: Parameters<ChatTestApp['tokenFor']>[0],
+      projectId: string,
+      path = 'messages',
+    ) =>
+      request(t.http)
+        .post(`/api/v1/projects/${projectId}/${path}`)
+        .set('Authorization', `Bearer ${t.tokenFor(role)}`)
+        .send({ body: 'hello' });
+
+    const meta = async (role: Parameters<ChatTestApp['tokenFor']>[0], projectId: string) =>
+      (
+        await request(t.http)
+          .get(`/api/v1/projects/${projectId}/chat`)
+          .set('Authorization', `Bearer ${t.tokenFor(role)}`)
+          .expect(200)
+      ).body;
+
+    it('QQD coordinates before payment, then hands over to the supervisor', async () => {
+      await send('qqd', t.fixtures.projects.prePayment).expect(201);
+      await send('qqd', t.fixtures.projects.active).expect(403);
+      expect((await meta('qqd', t.fixtures.projects.active)).channels.client).toMatchObject({
+        canSend: false,
+        blockedReason: 'coordinator_handed_over',
+      });
+      await send('supervisor', t.fixtures.projects.active).expect(201);
+    });
+
+    it('QQD and Support read the internal channel but never post there', async () => {
+      await send('qqd', t.fixtures.projects.active, 'internal-messages').expect(403);
+      await send('support', t.fixtures.projects.active, 'internal-messages').expect(403);
+      await request(t.http)
+        .get(`/api/v1/projects/${t.fixtures.projects.active}/internal-messages`)
+        .set('Authorization', `Bearer ${t.tokenFor('qqd')}`)
+        .expect(200);
+    });
+
+    it('Support posts in the client thread only while a ticket on the project is open', async () => {
+      await send('support', t.fixtures.projects.active).expect(403);
+      expect(
+        (await meta('support', t.fixtures.projects.active)).channels.client.blockedReason,
+      ).toBe('no_open_ticket');
+
+      const ticket = await t.prisma.supportTicket.create({
+        data: {
+          userId: t.fixtures.users.client.id,
+          issueType: 'quality',
+          subject: 'Escalation',
+          description: 'Chat e2e escalation',
+          projectId: t.fixtures.projects.active,
+        },
+      });
+      try {
+        const res = await send('support', t.fixtures.projects.active).expect(201);
+        expect(res.body.sender.role).toBe('support');
+      } finally {
+        await t.prisma.supportTicket.delete({ where: { id: ticket.id } });
+      }
+    });
+
+    it('a closed project reports read_only to every participant', async () => {
+      for (const role of ['client', 'supervisor', 'doerDesign'] as const) {
+        expect(
+          (await meta(role, t.fixtures.projects.completed)).channels.client.blockedReason,
+        ).toBe('read_only');
+      }
+    });
+  });
+
   it('a completed project is read-only (422 on send)', async () => {
     await request(t.http)
       .post(`/api/v1/projects/${t.fixtures.projects.completed}/messages`)
