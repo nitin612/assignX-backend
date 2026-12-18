@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MulterModule } from '@nestjs/platform-express';
 import { AuthModule } from '../auth/auth.module';
 import { ChatAccessService } from './chat-access.service';
+import { ChatInboxService } from './chat-inbox.service';
 import { ChatLifecycleService } from './chat-lifecycle.service';
 import { ChatRealtimeService } from './chat-realtime.service';
 import { ChatScreeningService } from './chat-screening.service';
@@ -22,6 +23,7 @@ import { ChatService } from './chat.service';
     ChatRealtimeService,
     ChatService,
     ChatLifecycleService,
+    ChatInboxService,
     ChatGateway,
   ],
   // Lifecycle modules (work, quote, payment, assignment, delivery) call ChatLifecycleService.

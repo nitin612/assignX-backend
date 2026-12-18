@@ -217,6 +217,7 @@ model User {
   projectAssignments ProjectDoer[]
   sentMessages       Message[]       @relation("MessageSender")
   moderatedMessages  Message[]       @relation("MessageModerator")
+  chatReads          ChatRead[]
 
   @@map("users")
 }
@@ -465,6 +466,7 @@ model Project {
   activities  ProjectActivity[]
   doers       ProjectDoer[]
   messages    Message[]
+  chatReads   ChatRead[]
 
   @@index([clientId, status])
   @@index([status])
@@ -565,6 +567,23 @@ model Message {
   @@index([state, createdAt])
   @@index([senderId, createdAt])
   @@map("messages")
+}
+
+/// A reader's own position in one channel (CH-004). Drives unread counts; never shown to
+/// other participants (no read receipts, PRD §3.2).
+model ChatRead {
+  userId            String      @map("user_id") @db.Uuid
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId         String      @map("project_id") @db.Uuid
+  project           Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  channel           ChatChannel
+  lastReadMessageId String?     @map("last_read_message_id") @db.Uuid
+  /// Created-at of the last read message: messages created after it are unread
+  lastReadAt        DateTime    @map("last_read_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  @@id([userId, projectId, channel])
+  @@map("chat_reads")
 }
 
 model ProjectPhase {

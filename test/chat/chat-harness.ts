@@ -177,6 +177,7 @@ export async function createChatTestApp(): Promise<ChatTestApp> {
     await prisma.projectAttachment.deleteMany({
       where: { projectId: { in: projectIds }, kind: AttachmentKind.CHAT },
     });
+    await prisma.chatRead.deleteMany({ where: { projectId: { in: projectIds } } });
     await prisma.message.deleteMany({ where: { projectId: { in: projectIds } } });
     // audit_logs is append-only (a DB trigger rejects deletes), so moderation rows stay.
     fixtures = await seedChatFixtures(prisma);

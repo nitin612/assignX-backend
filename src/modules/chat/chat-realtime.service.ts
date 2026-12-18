@@ -27,6 +27,8 @@ export const ChatEvents = {
   projectUpdated: 'project:updated',
   /** Sent to a doer removed from a project; their sockets have already left its rooms */
   accessRevoked: 'chat:access-revoked',
+  /** To the reader's own devices: their unread count for a channel changed (CH-004) */
+  read: 'chat:read',
 } as const;
 
 /**
