@@ -31,6 +31,8 @@ export const ChatEvents = {
   read: 'chat:read',
   /** To a recipient: a chat notification was created or its count changed (CH-010) */
   notificationNew: 'notification:new',
+  /** To a moderator: held messages passed the 15- or 30-minute SLA (CH-003) */
+  moderationOverdue: 'moderation:overdue',
 } as const;
 
 /**

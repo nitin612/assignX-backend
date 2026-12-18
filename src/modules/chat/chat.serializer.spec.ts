@@ -26,6 +26,8 @@ function msg(overrides: Partial<MessageWithRelations> = {}): MessageWithRelation
     screeningNote: null,
     systemEvent: null,
     systemEventId: null,
+    slaNotifiedAt: null,
+    slaEscalatedAt: null,
     clientMessageId: null,
     screenedAt: new Date('2026-11-16T10:00:00Z'),
     moderatedById: null,

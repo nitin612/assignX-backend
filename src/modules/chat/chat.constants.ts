@@ -92,3 +92,9 @@ export const SYSTEM_MESSAGE_TEMPLATES: Record<SystemEvent, (p: { discipline?: st
   flag_raised: () => 'This project has been escalated',
   cancelled: () => 'This task was cancelled',
 };
+
+/** Hold SLA (PRD §13.4): alert the supervisor after 15 minutes, escalate to QQD after 30. */
+export const HOLD_SLA_SUPERVISOR_MS = 15 * 60_000;
+export const HOLD_SLA_ESCALATE_MS = 30 * 60_000;
+/** Most held messages one bulk moderation request may act on (CH-003) */
+export const BULK_MODERATE_MAX = 50;

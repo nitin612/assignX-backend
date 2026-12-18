@@ -73,5 +73,7 @@ export default () => ({
     screeningTimeoutMs: parseInt(process.env.CHAT_SCREENING_TIMEOUT_MS || '4000', 10),
     // Private, non-public storage root for chat attachments
     storageDir: process.env.CHAT_STORAGE_DIR || 'storage',
+    // Alerts for held messages waiting 15/30 minutes (CH-003). Run it on one instance only.
+    slaJobEnabled: process.env.CHAT_SLA_JOB_ENABLED === 'true',
   },
 });

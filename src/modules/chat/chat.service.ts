@@ -15,6 +15,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   AttachmentKind,
   ChatChannel,
+  HeldReason,
   MessageSenderRole,
   MessageState,
   Prisma,
@@ -35,6 +36,7 @@ import {
   CHAT_ATTACHMENT_MIME_ALLOWLIST,
   CATEGORY_DISCIPLINE,
   HISTORY_PAGE_SIZE,
+  HOLD_SLA_SUPERVISOR_MS,
   RATE_LIMIT_MAX_MESSAGES,
   RATE_LIMIT_WINDOW_MS,
   SCREENING_CONTEXT_MESSAGES,
@@ -53,11 +55,29 @@ import {
 } from './chat.serializer';
 import { ChatAccess, ChatAudience, toWireChannel } from './chat.types';
 import {
+  BulkModerateDto,
   HeldQueueQueryDto,
   ListMessagesQueryDto,
   ModerateMessageDto,
   SendMessageDto,
 } from './dto/chat.dto';
+
+export interface HeldStats {
+  count: number;
+  /** Age of the oldest held message; null when the queue is empty */
+  oldestAgeSeconds: number | null;
+  /** Held longer than the 15-minute SLA */
+  overdueCount: number;
+  byReason: Record<Lowercase<HeldReason>, number>;
+}
+
+export interface BulkModerateResult {
+  id: string;
+  ok: boolean;
+  error?: { status: number; message: string };
+}
+
+const toLowerReason = (r: HeldReason) => r.toLowerCase() as Lowercase<HeldReason>;
 
 export interface UploadedChatFile {
   originalname?: string;
@@ -509,12 +529,7 @@ export class ChatService {
   // ---------------------------------------------------------------------------
 
   async getHeldQueue(user: JwtPayload, query: HeldQueueQueryDto) {
-    const where: Prisma.MessageWhereInput = {
-      state: MessageState.HELD,
-      ...(query.projectId ? { projectId: query.projectId } : {}),
-      // Supervisors only see their assigned projects; QQD, Support and Admin see everything.
-      ...(user.role === Role.SUPERVISOR ? { project: { supervisor: { userId: user.sub } } } : {}),
-    };
+    const where = this.heldWhere(user, query.projectId);
 
     const [rows, total] = await Promise.all([
       this.prisma.message.findMany({
@@ -537,6 +552,65 @@ export class ChatService {
         waitingMinutes: Math.floor((now - m.createdAt.getTime()) / 60_000),
         message: this.serialize(m, 'staff', user.sub),
       })),
+    };
+  }
+
+  /** Queue health for the portal badge and dashboard (CH-003). Same scope as the queue. */
+  async getHeldStats(user: JwtPayload): Promise<HeldStats> {
+    const where = this.heldWhere(user);
+    const [count, oldest, overdueCount, grouped] = await Promise.all([
+      this.prisma.message.count({ where }),
+      this.prisma.message.findFirst({
+        where,
+        orderBy: { createdAt: 'asc' },
+        select: { createdAt: true },
+      }),
+      this.prisma.message.count({
+        where: { ...where, createdAt: { lte: new Date(Date.now() - HOLD_SLA_SUPERVISOR_MS) } },
+      }),
+      this.prisma.message.groupBy({ by: ['heldReason'], where, _count: { _all: true } }),
+    ]);
+
+    const byReason = Object.fromEntries(
+      Object.values(HeldReason).map((r) => [r.toLowerCase(), 0]),
+    ) as HeldStats['byReason'];
+    for (const g of grouped) {
+      if (g.heldReason) byReason[toLowerReason(g.heldReason)] = g._count._all;
+    }
+    return {
+      count,
+      oldestAgeSeconds: oldest
+        ? Math.floor((Date.now() - oldest.createdAt.getTime()) / 1000)
+        : null,
+      overdueCount,
+      byReason,
+    };
+  }
+
+  /**
+   * Applies one action to many held messages, each on its own (and audited on its own).
+   * One failure never stops the rest; every id gets a result, in the order given.
+   */
+  async moderateMany(user: JwtPayload, dto: BulkModerateDto, ip?: string) {
+    const results: BulkModerateResult[] = [];
+    for (const id of dto.ids) {
+      try {
+        await this.moderate(user, id, { action: dto.action, note: dto.note }, ip);
+        results.push({ id, ok: true });
+      } catch (e) {
+        if (!(e instanceof HttpException)) throw e;
+        results.push({ id, ok: false, error: { status: e.getStatus(), message: e.message } });
+      }
+    }
+    return { results };
+  }
+
+  private heldWhere(user: JwtPayload, projectId?: string): Prisma.MessageWhereInput {
+    return {
+      state: MessageState.HELD,
+      ...(projectId ? { projectId } : {}),
+      // Supervisors only see their assigned projects; QQD, Support and Admin see everything.
+      ...(user.role === Role.SUPERVISOR ? { project: { supervisor: { userId: user.sub } } } : {}),
     };
   }
 

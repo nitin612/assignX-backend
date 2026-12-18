@@ -556,6 +556,9 @@ model Message {
   moderatedBy     User?             @relation("MessageModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
   moderatedAt     DateTime?         @map("moderated_at")
   moderationNote  String?           @map("moderation_note") @db.Text
+  /// Hold SLA (CH-003): supervisor alerted at 15 min, QQD at 30 min; each once
+  slaNotifiedAt   DateTime?         @map("sla_notified_at")
+  slaEscalatedAt  DateTime?         @map("sla_escalated_at")
   /// Authoritative for ordering. Approved messages keep their original timestamp.
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")

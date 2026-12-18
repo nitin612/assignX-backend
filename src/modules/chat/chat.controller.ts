@@ -34,6 +34,7 @@ import { ChatInboxService } from './chat-inbox.service';
 import { ChatService, UploadedChatFile } from './chat.service';
 import { MarkReadDto } from './dto/chat-inbox.dto';
 import {
+  BulkModerateDto,
   HeldQueueQueryDto,
   ListMessagesQueryDto,
   ModerateMessageDto,
@@ -163,6 +164,21 @@ export class ChatController {
   @ApiOperation({ summary: 'Held message queue, oldest first (supervisors: own projects only)' })
   getHeldQueue(@CurrentUser() user: JwtPayload, @Query() query: HeldQueueQueryDto) {
     return this.chat.getHeldQueue(user, query);
+  }
+
+  @Get('portal/messages/held/stats')
+  @Roles(Role.SUPERVISOR, Role.SUPPORT, Role.QQD, Role.ADMIN)
+  @ApiOperation({ summary: 'Held queue size, oldest wait, overdue (15 min+) count and reasons' })
+  getHeldStats(@CurrentUser() user: JwtPayload) {
+    return this.chat.getHeldStats(user);
+  }
+
+  @Post('portal/messages/moderate')
+  @HttpCode(HttpStatus.OK)
+  @Roles(Role.SUPERVISOR, Role.SUPPORT, Role.QQD, Role.ADMIN)
+  @ApiOperation({ summary: 'Approve or remove up to 50 held messages; one result per id' })
+  moderateMany(@CurrentUser() user: JwtPayload, @Body() dto: BulkModerateDto, @Req() req: Request) {
+    return this.chat.moderateMany(user, dto, req.ip);
   }
 
   @Post('portal/messages/:id/moderate')

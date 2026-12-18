@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsIn,
   IsInt,
@@ -14,6 +15,7 @@ import {
   Min,
 } from 'class-validator';
 import {
+  BULK_MODERATE_MAX,
   HISTORY_MAX_PAGE_SIZE,
   MAX_ATTACHMENTS_PER_MESSAGE,
   MESSAGE_MAX_LENGTH,
@@ -74,6 +76,16 @@ export class ModerateMessageDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+}
+
+/** `POST /portal/messages/moderate` (CH-003) */
+export class BulkModerateDto extends ModerateMessageDto {
+  @ApiProperty({ type: [String], minItems: 1, maxItems: BULK_MODERATE_MAX })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(BULK_MODERATE_MAX)
+  @IsUUID('all', { each: true })
+  ids: string[];
 }
 
 export class HeldQueueQueryDto {

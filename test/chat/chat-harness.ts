@@ -181,7 +181,7 @@ export async function createChatTestApp(): Promise<ChatTestApp> {
     await prisma.notification.deleteMany({
       where: {
         userId: { in: Object.values(fixtures.users).map((u) => u.id) },
-        category: 'messages',
+        category: { in: ['messages', 'approvals'] },
       },
     });
     await prisma.message.deleteMany({ where: { projectId: { in: projectIds } } });

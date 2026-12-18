@@ -5,6 +5,7 @@ import { ChatAccessService } from './chat-access.service';
 import { ChatInboxService } from './chat-inbox.service';
 import { ChatLifecycleService } from './chat-lifecycle.service';
 import { ChatNotifierService } from './chat-notifier.service';
+import { ChatSlaService } from './chat-sla.service';
 import { ChatRealtimeService } from './chat-realtime.service';
 import { ChatScreeningService } from './chat-screening.service';
 import { CHAT_ATTACHMENT_MAX_BYTES } from './chat.constants';
@@ -23,6 +24,7 @@ import { ChatService } from './chat.service';
     ChatScreeningService,
     ChatRealtimeService,
     ChatNotifierService,
+    ChatSlaService,
     ChatService,
     ChatLifecycleService,
     ChatInboxService,
