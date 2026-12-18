@@ -85,6 +85,7 @@ Moderation errors: 404 message not found or not yours to moderate; 409 not await
   last: { id, kind, senderLabel, isOwn, preview /* ≤120 chars */, createdAt } | null,
   unreadCount: number,           // visible to you, not yours, after your read marker
   updatedAt: string,
+  workId?: string,               // doers only: their own assignment id (the doer app's /work/:id)
 }
 ```
 

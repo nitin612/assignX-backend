@@ -47,6 +47,8 @@ export interface InboxItem {
   unreadCount: number;
   /** Latest activity: the last message, else the project's own update time */
   updatedAt: string;
+  /** Doers only: their own assignment id, the key of the doer app's task page. */
+  workId?: string;
 }
 
 interface Scope {
@@ -136,6 +138,9 @@ export class ChatInboxService {
         category: true,
         status: true,
         updatedAt: true,
+        ...(scope.audience === 'doer'
+          ? { doers: { where: { doerId: user.sub }, select: { id: true }, take: 1 } }
+          : {}),
       },
     });
     if (projects.length === 0) return { items: [], totalUnread: 0 };
@@ -213,6 +218,9 @@ export class ChatInboxService {
           last,
           unreadCount: unreadByThread.get(key) ?? 0,
           updatedAt: (last?.createdAt ?? p.updatedAt.toISOString()) as string,
+          ...(scope.audience === 'doer' && 'doers' in p && p.doers[0]
+            ? { workId: p.doers[0].id }
+            : {}),
         });
       }
     }

@@ -11,6 +11,7 @@ interface InboxItem {
   category: string;
   status: string;
   channel: 'client' | 'internal';
+  workId?: string;
   last: {
     id: string;
     kind: string;
@@ -68,6 +69,12 @@ describe('Chat inbox (e2e)', () => {
     // Not on the pre-payment project, and never told the client-written title.
     expect(doer.items.some((i) => i.projectId === t.fixtures.projects.prePayment)).toBe(false);
     expect(doer.items.every((i) => i.title === null)).toBe(true);
+    // Each doer row carries the doer's own assignment id, for the task page link.
+    const part = await t.prisma.projectDoer.findFirstOrThrow({
+      where: { projectId: t.fixtures.projects.active, doerId: t.fixtures.users.doerDesign.id },
+    });
+    expect(item(doer.items, t.fixtures.projects.active, 'client')!.workId).toBe(part.id);
+    expect(item(client.items, t.fixtures.projects.active, 'client')!.workId).toBeUndefined();
 
     const qqd = await inbox('qqd');
     expect(qqd.items.map((i) => [i.projectId, i.channel])).toEqual([
