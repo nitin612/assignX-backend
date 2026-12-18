@@ -28,6 +28,7 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { JwtPayload } from '../auth/decorators/current-user.decorator';
 import { ChatAccessService } from './chat-access.service';
 import { ChatEvents, ChatRealtimeService, ChatRooms } from './chat-realtime.service';
+import { ChatNotifierService } from './chat-notifier.service';
 import { ChatScreeningService, screeningScopeFor } from './chat-screening.service';
 import {
   CHAT_ATTACHMENT_MAX_BYTES,
@@ -92,6 +93,7 @@ export class ChatService {
     private readonly access: ChatAccessService,
     private readonly screening: ChatScreeningService,
     private readonly realtime: ChatRealtimeService,
+    private readonly notifier: ChatNotifierService,
     config: ConfigService,
   ) {
     this.apiPrefix = config.get<string>('api.prefix', 'api/v1');
@@ -372,6 +374,7 @@ export class ChatService {
       this.publishHeld(message, access.project.supervisorUserId);
     } else {
       this.publishVisible(message);
+      await this.notifier.onVisibleMessage(message);
     }
 
     return this.serializeFor(message, access);
@@ -583,6 +586,10 @@ export class ChatService {
     });
 
     this.publishModeration(message, access.project.supervisorUserId);
+    if (message.state === MessageState.APPROVED) {
+      // Held messages notify nobody; once approved, recipients hear about it (CH-010).
+      await this.notifier.onVisibleMessage(message);
+    }
     return this.serialize(message, 'staff', user.sub);
   }
 
@@ -671,6 +678,7 @@ export class ChatService {
       throw e;
     }
     this.publishVisible(message);
+    await this.notifier.onVisibleMessage(message);
     return this.serialize(message, 'staff', null);
   }
 

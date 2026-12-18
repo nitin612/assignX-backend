@@ -29,6 +29,8 @@ export const ChatEvents = {
   accessRevoked: 'chat:access-revoked',
   /** To the reader's own devices: their unread count for a channel changed (CH-004) */
   read: 'chat:read',
+  /** To a recipient: a chat notification was created or its count changed (CH-010) */
+  notificationNew: 'notification:new',
 } as const;
 
 /**
