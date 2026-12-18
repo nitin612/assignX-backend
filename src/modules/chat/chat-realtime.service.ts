@@ -23,6 +23,10 @@ export const ChatEvents = {
   moderationHeld: 'moderation:held',
   /** Staff moderation queue: a held message was resolved */
   moderationResolved: 'moderation:resolved',
+  /** Project status or participation changed: refetch chat meta (read-only, canSend) (CH-002) */
+  projectUpdated: 'project:updated',
+  /** Sent to a doer removed from a project; their sockets have already left its rooms */
+  accessRevoked: 'chat:access-revoked',
 } as const;
 
 /**
@@ -47,5 +51,11 @@ export class ChatRealtimeService {
     }
     const target = exceptRoom ? this.server.to(room).except(exceptRoom) : this.server.to(room);
     target.emit(event, payload);
+  }
+
+  /** Makes every socket in `fromRoom` (e.g. one user's devices) leave `rooms`. */
+  leaveRooms(fromRoom: string, rooms: string[]): void {
+    if (!this.server) return;
+    this.server.in(fromRoom).socketsLeave(rooms);
   }
 }

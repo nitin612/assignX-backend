@@ -635,22 +635,41 @@ export class ChatService {
   // System messages (PRD §13.3), for use by lifecycle modules
   // ---------------------------------------------------------------------------
 
+  /**
+   * Posts a centred system line in the client thread. With `eventId`, a repeat of the same
+   * event returns the existing line and publishes nothing (CH-002). Prefer
+   * ChatLifecycleService.onProjectEvent, which also announces the project change.
+   */
   async postSystemMessage(
     projectId: string,
     event: SystemEvent,
     params: { discipline?: string } = {},
+    eventId?: string,
   ): Promise<SerializedMessage> {
-    const message = await this.prisma.message.create({
-      data: {
-        projectId,
-        channel: ChatChannel.CLIENT,
-        senderRole: MessageSenderRole.SYSTEM,
-        body: SYSTEM_MESSAGE_TEMPLATES[event](params),
-        systemEvent: event,
-        state: MessageState.DELIVERED,
-      },
-      include: MESSAGE_INCLUDE,
-    });
+    let message: MessageWithRelations;
+    try {
+      message = await this.prisma.message.create({
+        data: {
+          projectId,
+          channel: ChatChannel.CLIENT,
+          senderRole: MessageSenderRole.SYSTEM,
+          body: SYSTEM_MESSAGE_TEMPLATES[event](params),
+          systemEvent: event,
+          systemEventId: eventId ?? null,
+          state: MessageState.DELIVERED,
+        },
+        include: MESSAGE_INCLUDE,
+      });
+    } catch (e) {
+      if (eventId && isUniqueViolation(e)) {
+        const existing = await this.prisma.message.findUniqueOrThrow({
+          where: { systemEventId: eventId },
+          include: MESSAGE_INCLUDE,
+        });
+        return this.serialize(existing, 'staff', null);
+      }
+      throw e;
+    }
     this.publishVisible(message);
     return this.serialize(message, 'staff', null);
   }

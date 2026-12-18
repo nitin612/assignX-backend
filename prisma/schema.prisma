@@ -545,6 +545,8 @@ model Message {
   screeningNote   String?           @map("screening_note") @db.Text
   /// System event key for SYSTEM messages (e.g. "quote_sent")
   systemEvent     String?           @map("system_event")
+  /// Idempotency key for SYSTEM messages: one lifecycle event posts at most one line (CH-002)
+  systemEventId   String?           @unique @map("system_event_id")
   /// Client-generated id for idempotent offline resend
   clientMessageId String?           @map("client_message_id")
   screenedAt      DateTime?         @map("screened_at")

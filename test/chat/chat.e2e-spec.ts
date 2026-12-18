@@ -2,6 +2,7 @@ import './chat-env';
 import request from 'supertest';
 import { MessageState } from '@prisma/client';
 import { ChatTestApp, createChatTestApp, joinProject, nextEvent } from './chat-harness';
+import { ChatLifecycleService } from '../../src/modules/chat/chat-lifecycle.service';
 
 /**
  * Baseline chat behaviour against a real database and real sockets (CH-006).
@@ -179,5 +180,73 @@ describe('Chat (e2e)', () => {
       .set('Authorization', `Bearer ${t.tokenFor('client')}`)
       .send({ body: 'anyone there?' })
       .expect(422);
+  });
+
+  describe('lifecycle system messages (CH-002)', () => {
+    it('posts one centred line per event id and announces the change live', async () => {
+      const lifecycle = t.app.get(ChatLifecycleService);
+      const client = await t.socketFor('client');
+      await joinProject(client, t.fixtures.projects.active);
+      const line = nextEvent(client, 'message:new');
+      const updated = nextEvent<{ projectId: string; status: string; readOnly: boolean }>(
+        client,
+        'project:updated',
+      );
+
+      await lifecycle.onProjectEvent(t.fixtures.projects.active, 'expert_assigned', {
+        discipline: 'Design',
+        eventId: 'e2e:offer-1:accepted',
+      });
+      await lifecycle.onProjectEvent(t.fixtures.projects.active, 'expert_assigned', {
+        discipline: 'Design',
+        eventId: 'e2e:offer-1:accepted',
+      });
+
+      expect(await line).toMatchObject({
+        kind: 'system',
+        body: 'A design expert has been allotted to your project',
+        sender: { role: 'system', label: null },
+      });
+      expect(await updated).toEqual({
+        projectId: t.fixtures.projects.active,
+        projectCode: 'CHAT-ACTIVE',
+        status: 'in_progress',
+        readOnly: false,
+      });
+
+      const history = await request(t.http)
+        .get(`/api/v1/projects/${t.fixtures.projects.active}/messages`)
+        .set('Authorization', `Bearer ${t.tokenFor('client')}`)
+        .expect(200);
+      expect(history.body.messages).toHaveLength(1);
+    });
+
+    it('a removed doer is dropped from the project rooms', async () => {
+      const doer = await t.socketFor('doerWriting');
+      expect(await joinProject(doer, t.fixtures.projects.active)).toMatchObject({ ok: true });
+      const revoked = nextEvent<{ projectId: string }>(doer, 'chat:access-revoked');
+
+      await t.prisma.projectDoer.update({
+        where: {
+          projectId_doerId: {
+            projectId: t.fixtures.projects.active,
+            doerId: t.fixtures.users.doerWriting.id,
+          },
+        },
+        data: { status: 'REMOVED' },
+      });
+      await t.app.get(ChatLifecycleService).notifyProjectChanged(t.fixtures.projects.active);
+      expect(await revoked).toEqual({ projectId: t.fixtures.projects.active });
+
+      const leaked: unknown[] = [];
+      doer.on('message:new', (m) => leaked.push(m));
+      await request(t.http)
+        .post(`/api/v1/projects/${t.fixtures.projects.active}/messages`)
+        .set('Authorization', `Bearer ${t.tokenFor('client')}`)
+        .send({ body: 'after the removal' })
+        .expect(201);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(leaked).toHaveLength(0);
+    });
   });
 });

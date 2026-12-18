@@ -14,7 +14,7 @@ import { ChatAccess, ChatProjectRef, WriteBlockReason } from './chat.types';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Statuses in which nobody may post (PRD §13.1: Completed and Cancelled are read-only). */
-const READ_ONLY_STATUSES: ProjectStatus[] = [
+export const READ_ONLY_STATUSES: ProjectStatus[] = [
   ProjectStatus.DRAFT,
   ProjectStatus.COMPLETED,
   ProjectStatus.CANCELLED,
