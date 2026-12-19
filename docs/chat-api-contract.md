@@ -158,7 +158,7 @@ Held 15 minutes: the project's supervisor (QQD when there is none) gets `moderat
 
 | Variable | Default | Notes |
 |---|---|---|
-| `CHAT_SCREENING_ENABLED` | `true` in `.env.example` | Production refuses to start unless `true` and `ANTHROPIC_API_KEY` is set |
+| `CHAT_SCREENING_ENABLED` | `false` | Off for now in every environment: messages go straight to the recipients and nothing is held. A separate content moderation service will take this over. When `true`, needs `ANTHROPIC_API_KEY` |
 | `ANTHROPIC_API_KEY` | | |
 | `CHAT_SCREENING_MODEL` | `claude-haiku-5-5` | |
 | `CHAT_SCREENING_TIMEOUT_MS` | `2000` | 1..60000. A timeout holds the message (fail closed) |

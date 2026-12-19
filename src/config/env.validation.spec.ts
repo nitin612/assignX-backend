@@ -15,13 +15,11 @@ const validEnv = (): Record<string, string> => ({
   PAYMENTS_HMAC_PEPPER: b64(32),
 });
 
-/** What production needs on top of the base environment (live keys, chat screening). */
+/** What production needs on top of the base environment (live keys). */
 const productionEnv = (): Record<string, string> => ({
   ...validEnv(),
   NODE_ENV: 'production',
   RAZORPAY_KEY_ID: 'rzp_live_AbC123xyz',
-  CHAT_SCREENING_ENABLED: 'true',
-  ANTHROPIC_API_KEY: 'sk-ant-test-key',
 });
 
 const messageFor = (env: Record<string, unknown>): string => {
@@ -105,19 +103,26 @@ describe('validateEnv', () => {
     });
   });
 
-  describe('chat screening (CH-001, PRD §13.4)', () => {
-    it.each([
-      ['CHAT_SCREENING_ENABLED', 'false'],
-      ['CHAT_SCREENING_ENABLED', undefined],
-      ['ANTHROPIC_API_KEY', undefined],
-      ['ANTHROPIC_API_KEY', '  '],
-    ])('refuses to boot in production when %s is %p', (key, value) => {
-      const env: Record<string, unknown> = { ...productionEnv(), [key]: value };
-      expect(messageFor(env)).toContain('Chat screening must be enabled in production');
-    });
+  describe('chat screening (optional until the content moderation service)', () => {
+    it.each(['production', 'staging', 'development'])(
+      'allows screening to be off in %s',
+      (nodeEnv) => {
+        const env: Record<string, string> = {
+          ...productionEnv(),
+          NODE_ENV: nodeEnv,
+          CHAT_SCREENING_ENABLED: 'false',
+        };
+        if (nodeEnv !== 'production') env.RAZORPAY_KEY_ID = 'rzp_test_AbC123xyz';
+        expect(() => validateEnv(env)).not.toThrow();
+      },
+    );
 
-    it('allows screening to be off outside production', () => {
-      const env = { ...validEnv(), NODE_ENV: 'staging', CHAT_SCREENING_ENABLED: 'false' };
+    it('allows screening to be on with a key in production', () => {
+      const env = {
+        ...productionEnv(),
+        CHAT_SCREENING_ENABLED: 'true',
+        ANTHROPIC_API_KEY: 'sk-ant-test-key',
+      };
       expect(() => validateEnv(env)).not.toThrow();
     });
 
@@ -128,7 +133,11 @@ describe('validateEnv', () => {
     });
 
     it('never echoes the API key', () => {
-      const msg = messageFor({ ...productionEnv(), CHAT_SCREENING_ENABLED: 'no' });
+      const msg = messageFor({
+        ...productionEnv(),
+        ANTHROPIC_API_KEY: 'sk-ant-test-key',
+        CHAT_SCREENING_TIMEOUT_MS: 'fast',
+      });
       expect(msg).not.toContain('sk-ant-test-key');
     });
   });

@@ -147,16 +147,8 @@ export function validateEnv(env: RawEnv): RawEnv {
     }
   }
 
-  // Unscreened chat would let contact details and expert identities through, so production
-  // never runs without it. Other environments may switch it off for local work.
-  if (nodeEnv === 'production') {
-    const enabled = str(env, 'CHAT_SCREENING_ENABLED') === 'true';
-    if (!enabled || str(env, 'ANTHROPIC_API_KEY') === undefined) {
-      errors.push(
-        'Chat screening must be enabled in production (CHAT_SCREENING_ENABLED=true and ANTHROPIC_API_KEY set)',
-      );
-    }
-  }
+  // Chat screening is optional everywhere for now: with it off, messages go straight to the
+  // recipients. A separate content moderation service will take this over later.
   const screeningTimeout = str(env, 'CHAT_SCREENING_TIMEOUT_MS');
   if (
     screeningTimeout !== undefined &&
