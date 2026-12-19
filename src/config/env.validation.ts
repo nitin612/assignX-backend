@@ -136,6 +136,27 @@ export function validateEnv(env: RawEnv): RawEnv {
     errors.push('COMPANY_STATE_CODE must be a 2-digit GST state code');
   }
 
+  // --- Chat screening (CH-001, PRD §13.4) ---
+  // A fixed sign-in code lets anyone into any account, so it is for local testing only.
+  const staticOtp = str(env, 'AUTH_DEV_STATIC_OTP');
+  if (staticOtp !== undefined) {
+    if (nodeEnv === 'production') {
+      errors.push('AUTH_DEV_STATIC_OTP must not be set when NODE_ENV=production');
+    } else if (!/^\d{6}$/.test(staticOtp)) {
+      errors.push('AUTH_DEV_STATIC_OTP must be exactly 6 digits');
+    }
+  }
+
+  // Chat screening is optional everywhere for now: with it off, messages go straight to the
+  // recipients. A separate content moderation service will take this over later.
+  const screeningTimeout = str(env, 'CHAT_SCREENING_TIMEOUT_MS');
+  if (
+    screeningTimeout !== undefined &&
+    !(/^\d+$/.test(screeningTimeout) && +screeningTimeout >= 1 && +screeningTimeout <= 60_000)
+  ) {
+    errors.push('CHAT_SCREENING_TIMEOUT_MS must be an integer between 1 and 60000');
+  }
+
   if (errors.length > 0) {
     throw new Error(
       `Environment validation failed:\n${errors.map((e) => `  - ${e}`).join('\n')}\n` +

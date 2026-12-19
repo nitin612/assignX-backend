@@ -24,6 +24,7 @@ import { CreateWorkRequestDto } from './dto/create-work-request.dto';
 import { QuickCreateWorkDto } from './dto/quick-create-work.dto';
 import { UpdateDraftDto } from './dto/update-draft.dto';
 import { JwtPayload } from '../auth/decorators/current-user.decorator';
+import { ChatLifecycleService } from '../chat/chat-lifecycle.service';
 
 export interface PromptTemplate {
   icon: string;
@@ -61,6 +62,7 @@ export class WorkService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
+    private readonly chatLifecycle: ChatLifecycleService,
   ) {}
 
   /**
@@ -394,7 +396,7 @@ export class WorkService {
     const isDraft = dto.isDraft === true;
     const status = isDraft ? ProjectStatus.DRAFT : ProjectStatus.UNDER_REVIEW;
 
-    return await this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       // 1. Create project
       const project = await tx.project.create({
         data: {
@@ -548,6 +550,14 @@ export class WorkService {
         },
       });
     });
+
+    if (!isDraft && created) {
+      // After commit: the client thread opens with one "Task submitted" line (CH-002).
+      await this.chatLifecycle.onProjectEvent(created.id, 'task_submitted', {
+        eventId: `${created.id}:task_submitted`,
+      });
+    }
+    return created;
   }
 
   /**
@@ -744,7 +754,7 @@ export class WorkService {
     const willSubmit = dto.submit === true || dto.isDraft === false;
     const newStatus = willSubmit ? ProjectStatus.UNDER_REVIEW : ProjectStatus.DRAFT;
 
-    return await this.prisma.$transaction(async (tx) => {
+    const submitted = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.project.update({
         where: { id: draftId },
         data: {
@@ -805,6 +815,14 @@ export class WorkService {
 
       return updated;
     });
+
+    if (willSubmit) {
+      // After commit: the client thread opens with one "Task submitted" line (CH-002).
+      await this.chatLifecycle.onProjectEvent(draftId, 'task_submitted', {
+        eventId: `${draftId}:task_submitted`,
+      });
+    }
+    return submitted;
   }
 
   /**

@@ -122,11 +122,16 @@ Critical 49 · High 40 · Medium 21 · Low 3. Status: Not Started 76 · Partiall
 | 91 | NT-004 | Web push notifications | Notifications | Medium | Not Started | NT-001, NT-006 |
 | 92 | NT-005 | Chat notification batching, unread-30-minute email and quiet hours | Notifications | Medium | Not Started | NT-001, CH-004 (read state), FND-010 |
 | 93 | NT-006 | Notification preferences for clients and doers aligned to the PRD | Notifications | High | Partially Implemented | NT-001 |
-| 94 | CH-001 | Make AI screening mandatory in production and add a screening evaluation suite | Chat | Critical | Partially Implemented | OPS-002 |
-| 95 | CH-002 | Wire lifecycle system messages | Chat | High | Partially Implemented | PRJ-001 (outbox) |
-| 96 | CH-003 | Moderation SLA alerting and held-queue metrics | Chat | Medium | Not Started | FND-010, OPS-002 |
-| 97 | CH-004 | Conversation inbox and unread state (both surfaces) | Chat | Medium | Not Started | Existing chat module |
+| 94 | CH-001 | Make AI screening mandatory in production and add a screening evaluation suite | Chat | Critical | Implemented | OPS-002 |
+| 95 | CH-002 | Wire lifecycle system messages | Chat | High | Implemented (task submission wired; other events wait for their modules) | PRJ-001 (outbox) |
+| 96 | CH-003 | Moderation SLA alerting and held-queue metrics | Chat | Medium | Implemented | FND-010, OPS-002 |
+| 97 | CH-004 | Conversation inbox and unread state (both surfaces) | Chat | Medium | Implemented (backend) | Existing chat module |
 | 98 | CH-005 | Socket.IO horizontal scaling (Redis adapter) | Chat / Real-time | Low | Not Started | Redis (shared with FND-007 and FND-010) |
+| 98a | CH-006 | Chat seed data and e2e harness | Chat / Testing | High | Implemented | None |
+| 98b | CH-007 | Posting rules per role and project stage, with blockedReason | Chat | Critical | Implemented | None |
+| 98c | CH-008 | Socket handlers wait for authentication; expire sessions mid-socket | Chat / Real-time | High | Implemented | None |
+| 98d | CH-010 | Batched in-app chat notifications (email deferred to NT-005) | Chat / Notifications | Medium | Implemented | CH-004 |
+| 98e | CH-011 | Chat API and socket contract (`docs/chat-api-contract.md`) | Chat / Docs | Medium | Implemented | CH-001 to CH-010 |
 | 99 | ACC-001 | Client profile settings aligned to the PRD | Account | Medium | Partially Implemented | FND-008, AUTH-002 |
 | 100 | ACC-002 | Client account deletion | Account | High | Not Started | FND-010, AUTH-004 |
 | 101 | AX-001 | Operational overview | AdminX | High | Not Started | PRT-001, OPS-001 |

@@ -9,12 +9,12 @@ import {
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { JwtPayload } from '../auth/decorators/current-user.decorator';
 import { CATEGORY_DISCIPLINE } from './chat.constants';
-import { ChatAccess, ChatProjectRef } from './chat.types';
+import { ChatAccess, ChatProjectRef, WriteBlockReason } from './chat.types';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Statuses in which nobody may post (PRD §13.1: Completed and Cancelled are read-only). */
-const READ_ONLY_STATUSES: ProjectStatus[] = [
+export const READ_ONLY_STATUSES: ProjectStatus[] = [
   ProjectStatus.DRAFT,
   ProjectStatus.COMPLETED,
   ProjectStatus.CANCELLED,
@@ -25,7 +25,37 @@ const ACTIVE_DOER_STATUSES: ProjectDoerStatus[] = [
   ProjectDoerStatus.COMPLETED,
 ];
 
+/** Before payment the coordinator is QQD (PRD §13.1); the supervisor takes over at payment. */
+const PRE_PAYMENT_STATUSES: ProjectStatus[] = [
+  ProjectStatus.UNDER_REVIEW,
+  ProjectStatus.AWAITING_QUOTE,
+  ProjectStatus.AWAITING_PAYMENT,
+];
+
+/** A support ticket blocks nothing once it reaches this status (SupportTicket.status). */
+const RESOLVED_TICKET_STATUS = 'Resolved';
+
 const BOTH = [ChatChannel.CLIENT, ChatChannel.INTERNAL];
+
+/**
+ * Applies the posting rule to every readable channel. A role that never posts keeps
+ * `read_only_role` even on a closed project; otherwise a closed project wins over stage rules.
+ */
+function writeAccess(
+  readable: ChatChannel[],
+  readOnly: boolean,
+  stageReason: (channel: ChatChannel) => WriteBlockReason | null,
+): Pick<ChatAccess, 'writable' | 'blocked'> {
+  const writable: ChatChannel[] = [];
+  const blocked: ChatAccess['blocked'] = {};
+  for (const channel of readable) {
+    let reason = stageReason(channel);
+    if (reason !== 'read_only_role' && readOnly) reason = 'read_only';
+    if (reason) blocked[channel] = reason;
+    else writable.push(channel);
+  }
+  return { writable, blocked };
+}
 
 /**
  * Server-side chat policy layer (PRD §4.2 DEV note). Every chat request, REST or socket,
@@ -83,17 +113,18 @@ export class ChatAccessService {
       discipline: null as string | null,
       doerCode: null as string | null,
     };
-    const writableIf = (channels: ChatChannel[]) => (readOnly ? [] : channels);
+    const prePayment = PRE_PAYMENT_STATUSES.includes(project.status);
 
     switch (role) {
       case Role.CLIENT: {
         if (project.clientId !== user.sub) break;
+        const readable = [ChatChannel.CLIENT];
         return {
           ...base,
           audience: 'client',
           senderRole: MessageSenderRole.CLIENT,
-          readable: [ChatChannel.CLIENT],
-          writable: writableIf([ChatChannel.CLIENT]),
+          readable,
+          ...writeAccess(readable, readOnly, () => null),
           canModerate: false,
         };
       }
@@ -118,7 +149,8 @@ export class ChatAccessService {
           discipline: assignment.discipline || CATEGORY_DISCIPLINE[project.category],
           doerCode: assignment.doer.doerProfile?.doerCode ?? null,
           readable: BOTH,
-          writable: writableIf(BOTH),
+          // Experts post once the work is under way (they are only assigned after payment).
+          ...writeAccess(BOTH, readOnly, () => (prePayment ? 'not_started' : null)),
           canModerate: false,
         };
       }
@@ -131,32 +163,45 @@ export class ChatAccessService {
           audience: 'staff',
           senderRole: MessageSenderRole.COORDINATOR,
           readable: BOTH,
-          writable: writableIf(BOTH),
+          // The supervisor enters the same thread as Coordinator at payment (FR-CH-002).
+          ...writeAccess(BOTH, readOnly, () => (prePayment ? 'not_coordinator_yet' : null)),
           canModerate: true,
         };
       }
 
       case Role.QQD:
         // QQD is the coordinator before payment and covers moderation outside supervisor hours.
+        // The internal channel is supervisor and doers only: QQD reads it but does not post.
         return {
           ...base,
           audience: 'staff',
           senderRole: MessageSenderRole.COORDINATOR,
           readable: BOTH,
-          writable: writableIf(BOTH),
+          ...writeAccess(BOTH, readOnly, (c) =>
+            c === ChatChannel.INTERNAL
+              ? 'read_only_role'
+              : prePayment
+                ? null
+                : 'coordinator_handed_over',
+          ),
           canModerate: true,
         };
 
-      case Role.SUPPORT:
-        // Read access to all projects; posts into the client thread under the "Support" label.
+      case Role.SUPPORT: {
+        // Read access to all projects; joins the client thread under the "Support" label only
+        // while an escalation (an unresolved ticket on this project) is open (PRD §11.3).
+        const openTicket = readOnly ? false : await this.hasOpenTicket(project);
         return {
           ...base,
           audience: 'staff',
           senderRole: MessageSenderRole.SUPPORT,
           readable: BOTH,
-          writable: writableIf([ChatChannel.CLIENT]),
+          ...writeAccess(BOTH, readOnly, (c) =>
+            c === ChatChannel.INTERNAL ? 'read_only_role' : openTicket ? null : 'no_open_ticket',
+          ),
           canModerate: true,
         };
+      }
 
       case Role.ADMIN:
       case Role.FOUNDER:
@@ -166,11 +211,23 @@ export class ChatAccessService {
           audience: 'staff',
           senderRole: null,
           readable: BOTH,
-          writable: [],
+          ...writeAccess(BOTH, readOnly, () => 'read_only_role'),
           canModerate: true,
         };
     }
 
     throw new NotFoundException('Project not found');
+  }
+
+  /** Tickets store the project as an id or a project code (legacy rows), so both are checked. */
+  private async hasOpenTicket(project: ChatProjectRef): Promise<boolean> {
+    const ticket = await this.prisma.supportTicket.findFirst({
+      where: {
+        projectId: { in: [project.id, project.projectCode] },
+        status: { not: RESOLVED_TICKET_STATUS },
+      },
+      select: { id: true },
+    });
+    return ticket !== null;
   }
 }

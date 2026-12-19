@@ -63,15 +63,22 @@ export default () => ({
     lutNumber: optional(process.env.COMPANY_LUT_NUMBER),
     sacCode: optional(process.env.INVOICE_SAC_CODE),
   },
+  auth: {
+    // Local testing only: every emailed sign-in code is this value instead of a random one.
+    // Env validation refuses to boot with it set in production, and AuthService ignores it there.
+    devStaticOtp: optional(process.env.AUTH_DEV_STATIC_OTP),
+  },
   chat: {
-    // AI screening of client/expert messages (PRD §13.4). Off by default for now; when off,
-    // every message is delivered without screening. Set CHAT_SCREENING_ENABLED=true to turn it on.
+    // AI screening of client/expert messages (PRD §13.4). Required in production (env validation
+    // refuses to boot without it); when off elsewhere, every message is delivered unscreened.
     screeningEnabled: process.env.CHAT_SCREENING_ENABLED === 'true',
     // Claude Haiku per PRD §13.4. ANTHROPIC_API_KEY is read by the Anthropic SDK directly.
     screeningModel: process.env.CHAT_SCREENING_MODEL || 'claude-haiku-5-5',
     // Upper bound before failing closed (message held). PRD latency target is <800ms p95.
-    screeningTimeoutMs: parseInt(process.env.CHAT_SCREENING_TIMEOUT_MS || '4000', 10),
+    screeningTimeoutMs: parseInt(process.env.CHAT_SCREENING_TIMEOUT_MS || '2000', 10),
     // Private, non-public storage root for chat attachments
     storageDir: process.env.CHAT_STORAGE_DIR || 'storage',
+    // Alerts for held messages waiting 15/30 minutes (CH-003). Run it on one instance only.
+    slaJobEnabled: process.env.CHAT_SLA_JOB_ENABLED === 'true',
   },
 });

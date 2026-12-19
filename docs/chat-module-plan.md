@@ -97,12 +97,21 @@ Changed tables:
 
 ## 6. Out of scope for this pass (follow-ups)
 
-* **Screening is currently switched off** (`CHAT_SCREENING_ENABLED` unset or `false`): every message is delivered without screening and nothing is held. Set `CHAT_SCREENING_ENABLED=true` and `ANTHROPIC_API_KEY` to turn it on. FR-CH-004/005/009/010 are P0, so it must be on before launch.
+The current contract for all three apps is `docs/chat-api-contract.md`. Status as of 2026-12-19:
 
-* Hooking system messages into lifecycle events. `ChatService.postSystemMessage()` is exported but not yet wired into work submission, quote, payment, assignment, delivery and approval.
-* Notifications for unread messages after 30 minutes and batching (PRD §16).
-* The held-queue SLA alert for items older than 30 minutes (PRD §21.5).
+Done:
+
+* Screening is required in production: the app refuses to start without `CHAT_SCREENING_ENABLED=true` and `ANTHROPIC_API_KEY` (CH-001). Timeout default 2000 ms. A live eval for AC-03/AC-04 runs with `npm run test:screening-eval`.
+* Lifecycle system messages: `ChatLifecycleService.onProjectEvent()` posts idempotently and emits `project:updated` (CH-002). Wired to task submission; quote, payment, assignment, delivery, approval, flag and cancel call it when those modules exist.
+* Held-queue stats, bulk moderation and the 15/30-minute SLA alerts (CH-003).
+* Inbox and unread state (`GET /chat/inbox`, `POST /projects/:id/chat/read`, `chat:read`) (CH-004).
+* Posting rules per role and project stage, with `blockedReason` (CH-007).
+* Socket handlers wait for authentication; an expired token ends the socket (CH-008).
+* Batched in-app chat notifications and `notification:new` (CH-010).
+* The project statuses `AWAITING_QUOTE`, `AWAITING_PAYMENT` and `DELIVERED` exist in the schema.
+
+Still open:
+
+* Email for messages unread after 30 minutes, and quiet hours (needs the email provider, NT-002/NT-005).
 * Virus scanning of chat attachments.
-* The project lifecycle statuses from the PRD (`AWAITING_QUOTE`, `AWAITING_PAYMENT`, `DELIVERED`).
-* A Redis adapter for Socket.IO when running more than one API instance.
-* A screening eval set for AC-03 to AC-05, to tune the prompt against real obfuscation cases.
+* A Redis adapter for Socket.IO when running more than one API instance (CH-005).

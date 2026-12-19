@@ -23,6 +23,16 @@ export const ChatEvents = {
   moderationHeld: 'moderation:held',
   /** Staff moderation queue: a held message was resolved */
   moderationResolved: 'moderation:resolved',
+  /** Project status or participation changed: refetch chat meta (read-only, canSend) (CH-002) */
+  projectUpdated: 'project:updated',
+  /** Sent to a doer removed from a project; their sockets have already left its rooms */
+  accessRevoked: 'chat:access-revoked',
+  /** To the reader's own devices: their unread count for a channel changed (CH-004) */
+  read: 'chat:read',
+  /** To a recipient: a chat notification was created or its count changed (CH-010) */
+  notificationNew: 'notification:new',
+  /** To a moderator: held messages passed the 15- or 30-minute SLA (CH-003) */
+  moderationOverdue: 'moderation:overdue',
 } as const;
 
 /**
@@ -47,5 +57,11 @@ export class ChatRealtimeService {
     }
     const target = exceptRoom ? this.server.to(room).except(exceptRoom) : this.server.to(room);
     target.emit(event, payload);
+  }
+
+  /** Makes every socket in `fromRoom` (e.g. one user's devices) leave `rooms`. */
+  leaveRooms(fromRoom: string, rooms: string[]): void {
+    if (!this.server) return;
+    this.server.in(fromRoom).socketsLeave(rooms);
   }
 }

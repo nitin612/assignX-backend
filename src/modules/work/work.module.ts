@@ -3,6 +3,7 @@ import { MulterModule } from '@nestjs/platform-express';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../../database/prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
+import { ChatModule } from '../chat/chat.module';
 import { WorkService } from './work.service';
 import { WorkController } from './work.controller';
 
@@ -10,6 +11,7 @@ import { WorkController } from './work.controller';
   imports: [
     PrismaModule,
     AuthModule,
+    ChatModule,
     ConfigModule,
     MulterModule.register({
       limits: {
@@ -22,4 +24,3 @@ import { WorkController } from './work.controller';
   exports: [WorkService],
 })
 export class WorkModule {}
-

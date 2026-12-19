@@ -15,6 +15,13 @@ const validEnv = (): Record<string, string> => ({
   PAYMENTS_HMAC_PEPPER: b64(32),
 });
 
+/** What production needs on top of the base environment (live keys). */
+const productionEnv = (): Record<string, string> => ({
+  ...validEnv(),
+  NODE_ENV: 'production',
+  RAZORPAY_KEY_ID: 'rzp_live_AbC123xyz',
+});
+
 const messageFor = (env: Record<string, unknown>): string => {
   try {
     validateEnv(env);
@@ -62,6 +69,20 @@ describe('validateEnv', () => {
   });
 
   describe('live/test key guard (E26)', () => {
+    it('refuses AUTH_DEV_STATIC_OTP in production', () => {
+      const env = { ...productionEnv(), AUTH_DEV_STATIC_OTP: '123123' };
+      expect(messageFor(env)).toContain(
+        'AUTH_DEV_STATIC_OTP must not be set when NODE_ENV=production',
+      );
+    });
+
+    it('accepts a 6-digit AUTH_DEV_STATIC_OTP outside production and rejects other shapes', () => {
+      expect(() => validateEnv({ ...validEnv(), AUTH_DEV_STATIC_OTP: '123123' })).not.toThrow();
+      expect(messageFor({ ...validEnv(), AUTH_DEV_STATIC_OTP: 'abc' })).toContain(
+        'must be exactly 6 digits',
+      );
+    });
+
     it('rejects live keys outside production', () => {
       const env = { ...validEnv(), RAZORPAY_KEY_ID: 'rzp_live_AbC123xyz', NODE_ENV: 'staging' };
       expect(messageFor(env)).toContain('only allowed when NODE_ENV=production');
@@ -73,13 +94,51 @@ describe('validateEnv', () => {
     });
 
     it('accepts live keys in production', () => {
-      const env = { ...validEnv(), NODE_ENV: 'production', RAZORPAY_KEY_ID: 'rzp_live_AbC123xyz' };
-      expect(() => validateEnv(env)).not.toThrow();
+      expect(() => validateEnv(productionEnv())).not.toThrow();
     });
 
     it('rejects mixing test collection keys with live payout keys', () => {
       const env = { ...validEnv(), RAZORPAYX_KEY_ID: 'rzp_live_AbC123xyz' };
       expect(messageFor(env)).toContain('both be test keys or both be live keys');
+    });
+  });
+
+  describe('chat screening (optional until the content moderation service)', () => {
+    it.each(['production', 'staging', 'development'])(
+      'allows screening to be off in %s',
+      (nodeEnv) => {
+        const env: Record<string, string> = {
+          ...productionEnv(),
+          NODE_ENV: nodeEnv,
+          CHAT_SCREENING_ENABLED: 'false',
+        };
+        if (nodeEnv !== 'production') env.RAZORPAY_KEY_ID = 'rzp_test_AbC123xyz';
+        expect(() => validateEnv(env)).not.toThrow();
+      },
+    );
+
+    it('allows screening to be on with a key in production', () => {
+      const env = {
+        ...productionEnv(),
+        CHAT_SCREENING_ENABLED: 'true',
+        ANTHROPIC_API_KEY: 'sk-ant-test-key',
+      };
+      expect(() => validateEnv(env)).not.toThrow();
+    });
+
+    it.each(['0', '-5', 'fast', '60001'])('rejects CHAT_SCREENING_TIMEOUT_MS=%s', (value) => {
+      expect(messageFor({ ...validEnv(), CHAT_SCREENING_TIMEOUT_MS: value })).toContain(
+        'CHAT_SCREENING_TIMEOUT_MS',
+      );
+    });
+
+    it('never echoes the API key', () => {
+      const msg = messageFor({
+        ...productionEnv(),
+        ANTHROPIC_API_KEY: 'sk-ant-test-key',
+        CHAT_SCREENING_TIMEOUT_MS: 'fast',
+      });
+      expect(msg).not.toContain('sk-ant-test-key');
     });
   });
 

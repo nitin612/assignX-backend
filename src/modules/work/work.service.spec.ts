@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { WorkService } from './work.service';
+import { ChatLifecycleService } from '../chat/chat-lifecycle.service';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import {
@@ -16,6 +17,7 @@ describe('WorkService', () => {
   let service: WorkService;
   let prisma: any;
   let authService: any;
+  let lifecycle: { onProjectEvent: jest.Mock };
 
   const mockSupervisor = {
     id: 'sup-1',
@@ -124,11 +126,14 @@ describe('WorkService', () => {
       }),
     };
 
+    lifecycle = { onProjectEvent: jest.fn().mockResolvedValue(undefined) };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         WorkService,
         { provide: PrismaService, useValue: prisma },
         { provide: AuthService, useValue: authService },
+        { provide: ChatLifecycleService, useValue: lifecycle },
       ],
     }).compile();
 
@@ -215,6 +220,10 @@ describe('WorkService', () => {
       expect(prisma.projectActivity.create).toHaveBeenCalled();
       expect(prisma.notification.create).toHaveBeenCalled();
       expect(result).toBeDefined();
+      // CH-002: the client thread opens with a single "Task submitted" line.
+      expect(lifecycle.onProjectEvent).toHaveBeenCalledWith(mockProject.id, 'task_submitted', {
+        eventId: `${mockProject.id}:task_submitted`,
+      });
     });
 
     it('should create draft project with DRAFT status when isDraft is true', async () => {
@@ -238,6 +247,7 @@ describe('WorkService', () => {
         }),
       );
       expect(result?.status).toBe(ProjectStatus.DRAFT);
+      expect(lifecycle.onProjectEvent).not.toHaveBeenCalled();
     });
   });
 
@@ -371,6 +381,9 @@ describe('WorkService', () => {
       expect(prisma.projectActivity.create).toHaveBeenCalled();
       expect(prisma.notification.create).toHaveBeenCalled();
       expect(updated.status).toBe(ProjectStatus.UNDER_REVIEW);
+      expect(lifecycle.onProjectEvent).toHaveBeenCalledWith('proj-123', 'task_submitted', {
+        eventId: 'proj-123:task_submitted',
+      });
     });
   });
 
