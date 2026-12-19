@@ -63,6 +63,11 @@ export default () => ({
     lutNumber: optional(process.env.COMPANY_LUT_NUMBER),
     sacCode: optional(process.env.INVOICE_SAC_CODE),
   },
+  auth: {
+    // Local testing only: every emailed sign-in code is this value instead of a random one.
+    // Env validation refuses to boot with it set in production, and AuthService ignores it there.
+    devStaticOtp: optional(process.env.AUTH_DEV_STATIC_OTP),
+  },
   chat: {
     // AI screening of client/expert messages (PRD §13.4). Required in production (env validation
     // refuses to boot without it); when off elsewhere, every message is delivered unscreened.

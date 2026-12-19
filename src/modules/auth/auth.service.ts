@@ -231,7 +231,7 @@ export class AuthService {
    */
   async requestCode(dto: RequestCodeDto) {
     const purpose = dto.purpose || OtpPurpose.LOGIN;
-    const code = crypto.randomInt(100000, 1000000).toString();
+    const code = this.devStaticOtp() ?? crypto.randomInt(100000, 1000000).toString();
     const codeHash = await bcrypt.hash(code, 6);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
 
@@ -251,6 +251,15 @@ export class AuthService {
       success: true,
       message: 'If the email is valid, a 6-digit verification code has been sent.',
     };
+  }
+
+  /**
+   * Fixed code for local testing (AUTH_DEV_STATIC_OTP). Never used in production, even if set.
+   */
+  private devStaticOtp(): string | undefined {
+    if (this.configService.get<string>('nodeEnv') === 'production') return undefined;
+    const code = this.configService.get<string>('auth.devStaticOtp');
+    return code && /^\d{6}$/.test(code) ? code : undefined;
   }
 
   /**

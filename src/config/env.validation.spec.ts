@@ -71,6 +71,20 @@ describe('validateEnv', () => {
   });
 
   describe('live/test key guard (E26)', () => {
+    it('refuses AUTH_DEV_STATIC_OTP in production', () => {
+      const env = { ...productionEnv(), AUTH_DEV_STATIC_OTP: '123123' };
+      expect(messageFor(env)).toContain(
+        'AUTH_DEV_STATIC_OTP must not be set when NODE_ENV=production',
+      );
+    });
+
+    it('accepts a 6-digit AUTH_DEV_STATIC_OTP outside production and rejects other shapes', () => {
+      expect(() => validateEnv({ ...validEnv(), AUTH_DEV_STATIC_OTP: '123123' })).not.toThrow();
+      expect(messageFor({ ...validEnv(), AUTH_DEV_STATIC_OTP: 'abc' })).toContain(
+        'must be exactly 6 digits',
+      );
+    });
+
     it('rejects live keys outside production', () => {
       const env = { ...validEnv(), RAZORPAY_KEY_ID: 'rzp_live_AbC123xyz', NODE_ENV: 'staging' };
       expect(messageFor(env)).toContain('only allowed when NODE_ENV=production');

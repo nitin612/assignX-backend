@@ -81,12 +81,19 @@ describe('AuthService', () => {
           provide: ConfigService,
           useValue: {
             getOrThrow: jest.fn().mockReturnValue('test-jwt-secret-0123456789-0123456789'),
+            get: jest.fn((key: string) => configValues[key]),
           },
         },
       ],
     }).compile();
 
     service = module.get<AuthService>(AuthService);
+  });
+
+  /** ConfigService.get values, reset for every test. */
+  let configValues: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    configValues = {};
   });
 
   it('should be defined', () => {
@@ -233,6 +240,37 @@ describe('AuthService', () => {
 
       expect(result.success).toBe(true);
       expect(result.message).toContain('verification code has been sent');
+    });
+
+    describe('fixed code for local testing (AUTH_DEV_STATIC_OTP)', () => {
+      const storedHash = (): string =>
+        (prisma.otp.create.mock.calls[0][0] as { data: { codeHash: string } }).data.codeHash;
+
+      beforeEach(() => prisma.otp.create.mockResolvedValue({ id: 'otp-1' }));
+
+      it('issues the fixed code outside production', async () => {
+        configValues = { nodeEnv: 'development', 'auth.devStaticOtp': '123123' };
+        await service.requestCode({ email: 'test@example.com', purpose: OtpPurpose.LOGIN });
+        expect(await bcrypt.compare('123123', storedHash())).toBe(true);
+      });
+
+      it('ignores it in production even when set', async () => {
+        configValues = { nodeEnv: 'production', 'auth.devStaticOtp': '123123' };
+        await service.requestCode({ email: 'test@example.com', purpose: OtpPurpose.LOGIN });
+        expect(await bcrypt.compare('123123', storedHash())).toBe(false);
+      });
+
+      it('ignores a value that is not 6 digits', async () => {
+        configValues = { nodeEnv: 'development', 'auth.devStaticOtp': '1231' };
+        await service.requestCode({ email: 'test@example.com', purpose: OtpPurpose.LOGIN });
+        expect(await bcrypt.compare('1231', storedHash())).toBe(false);
+      });
+
+      it('issues a random code when unset', async () => {
+        configValues = { nodeEnv: 'development' };
+        await service.requestCode({ email: 'test@example.com', purpose: OtpPurpose.LOGIN });
+        expect(await bcrypt.compare('123123', storedHash())).toBe(false);
+      });
     });
 
     it('should verify OTP code for existing user and return tokens', async () => {

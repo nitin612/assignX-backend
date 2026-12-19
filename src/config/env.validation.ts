@@ -137,6 +137,16 @@ export function validateEnv(env: RawEnv): RawEnv {
   }
 
   // --- Chat screening (CH-001, PRD §13.4) ---
+  // A fixed sign-in code lets anyone into any account, so it is for local testing only.
+  const staticOtp = str(env, 'AUTH_DEV_STATIC_OTP');
+  if (staticOtp !== undefined) {
+    if (nodeEnv === 'production') {
+      errors.push('AUTH_DEV_STATIC_OTP must not be set when NODE_ENV=production');
+    } else if (!/^\d{6}$/.test(staticOtp)) {
+      errors.push('AUTH_DEV_STATIC_OTP must be exactly 6 digits');
+    }
+  }
+
   // Unscreened chat would let contact details and expert identities through, so production
   // never runs without it. Other environments may switch it off for local work.
   if (nodeEnv === 'production') {
