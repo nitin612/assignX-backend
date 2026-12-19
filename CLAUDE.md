@@ -45,4 +45,5 @@ Used by the team skills (/write-spec, /document-feature, /create-tickets, /chang
 | work | none yet | src/modules/work |
 | chat | docs/chat-api-contract.md (plan in docs/superpowers/plans/2026-12-18-chat-module.md) | src/modules/chat, src/common/adapters |
 | payments | none yet (flow spec in docs/payments/PAYMENT_FLOW_SPEC.md) | src/modules/payments, src/config |
+| doer | docs/specs/doer-work.md | src/modules/doer |
 | platform | none yet | src/main.ts, src/common, src/config, src/modules/health, prisma |
