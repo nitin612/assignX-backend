@@ -23,7 +23,8 @@
     "prisma:migrate:dev": "npx prisma migrate dev",
     "prisma:migrate:deploy": "npx prisma migrate deploy",
     "prisma:studio": "npx prisma studio",
-    "seed:chat": "ts-node --transpile-only prisma/seed-chat.ts"
+    "seed:chat": "ts-node --transpile-only prisma/seed-chat.ts",
+    "seed:demo": "ts-node --transpile-only prisma/seed-demo.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.9.0",

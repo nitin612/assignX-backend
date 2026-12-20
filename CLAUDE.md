@@ -27,7 +27,7 @@ Used by the team skills (/write-spec, /document-feature, /create-tickets, /chang
 - Type check: `npx tsc --noEmit`
 - Format check: `npx prettier --check "src/**/*.ts" "test/**/*.ts"`
 - Migrations: run `npm run prisma:migrate:dev`, roll back: none (Prisma has no down migrations; write a new reversing migration), create `npx prisma migrate dev --name <name>`
-- Seed data: none (prisma/seed.ts exists but has no script and does not compile)
+- Seed data: `npm run seed:demo` (local demo accounts, projects and chats; `-- --dry-run` previews and rolls back, `-- --reset` clears the demo projects' chats first). `npm run seed:chat` sets random test passwords in prisma/seed-chat.out.json
 
 ### Project
 - Stack: TypeScript, NestJS 11, Prisma 6, PostgreSQL 16, Socket.IO, Razorpay, Anthropic SDK (chat screening)

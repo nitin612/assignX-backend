@@ -8,6 +8,7 @@
  * Idempotent: users and projects are upserted by email and project code.
  */
 import {
+  Prisma,
   PrismaClient,
   ProjectDoerStatus,
   ProjectStatus,
@@ -67,7 +68,7 @@ const PROJECTS = {
 
 /** Creates or refreshes every fixture. `passwordHashes` is only passed by the CLI. */
 export async function seedChatFixtures(
-  prisma: PrismaClient,
+  prisma: Prisma.TransactionClient,
   passwordHashes: Partial<Record<ChatFixtureRole, string>> = {},
 ): Promise<ChatFixtures> {
   const users = {} as ChatFixtures['users'];

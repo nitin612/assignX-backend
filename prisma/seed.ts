@@ -1,4 +1,4 @@
-import { PrismaClient, WorkCategory } from '@prisma/client';
+import { Prisma, PrismaClient, WorkCategory } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -89,7 +89,7 @@ export const supervisorsSeedData = [
   },
 ];
 
-export async function seedSupervisors(client: PrismaClient = prisma) {
+export async function seedSupervisors(client: Prisma.TransactionClient = prisma) {
   for (const supervisor of supervisorsSeedData) {
     const existing = await client.supervisor.findFirst({
       where: { email: supervisor.email },
