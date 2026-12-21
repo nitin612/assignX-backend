@@ -217,6 +217,7 @@ model User {
   projectAssignments ProjectDoer[]
   sentMessages       Message[]       @relation("MessageSender")
   moderatedMessages  Message[]       @relation("MessageModerator")
+  chatReads          ChatRead[]
 
   @@map("users")
 }
@@ -465,6 +466,7 @@ model Project {
   activities  ProjectActivity[]
   doers       ProjectDoer[]
   messages    Message[]
+  chatReads   ChatRead[]
 
   @@index([clientId, status])
   @@index([status])
@@ -545,6 +547,8 @@ model Message {
   screeningNote   String?           @map("screening_note") @db.Text
   /// System event key for SYSTEM messages (e.g. "quote_sent")
   systemEvent     String?           @map("system_event")
+  /// Idempotency key for SYSTEM messages: one lifecycle event posts at most one line (CH-002)
+  systemEventId   String?           @unique @map("system_event_id")
   /// Client-generated id for idempotent offline resend
   clientMessageId String?           @map("client_message_id")
   screenedAt      DateTime?         @map("screened_at")
@@ -552,6 +556,9 @@ model Message {
   moderatedBy     User?             @relation("MessageModerator", fields: [moderatedById], references: [id], onDelete: SetNull)
   moderatedAt     DateTime?         @map("moderated_at")
   moderationNote  String?           @map("moderation_note") @db.Text
+  /// Hold SLA (CH-003): supervisor alerted at 15 min, QQD at 30 min; each once
+  slaNotifiedAt   DateTime?         @map("sla_notified_at")
+  slaEscalatedAt  DateTime?         @map("sla_escalated_at")
   /// Authoritative for ordering. Approved messages keep their original timestamp.
   createdAt       DateTime          @default(now()) @map("created_at")
   updatedAt       DateTime          @updatedAt @map("updated_at")
@@ -563,6 +570,23 @@ model Message {
   @@index([state, createdAt])
   @@index([senderId, createdAt])
   @@map("messages")
+}
+
+/// A reader's own position in one channel (CH-004). Drives unread counts; never shown to
+/// other participants (no read receipts, PRD §3.2).
+model ChatRead {
+  userId            String      @map("user_id") @db.Uuid
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId         String      @map("project_id") @db.Uuid
+  project           Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  channel           ChatChannel
+  lastReadMessageId String?     @map("last_read_message_id") @db.Uuid
+  /// Created-at of the last read message: messages created after it are unread
+  lastReadAt        DateTime    @map("last_read_at")
+  updatedAt         DateTime    @updatedAt @map("updated_at")
+
+  @@id([userId, projectId, channel])
+  @@map("chat_reads")
 }
 
 model ProjectPhase {

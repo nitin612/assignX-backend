@@ -27,7 +27,7 @@ Used by the team skills (/write-spec, /document-feature, /create-tickets, /chang
 - Type check: `npx tsc --noEmit`
 - Format check: `npx prettier --check "src/**/*.ts" "test/**/*.ts"`
 - Migrations: run `npm run prisma:migrate:dev`, roll back: none (Prisma has no down migrations; write a new reversing migration), create `npx prisma migrate dev --name <name>`
-- Seed data: none (prisma/seed.ts exists but has no script and does not compile)
+- Seed data: `npm run seed:demo` (local demo accounts, projects and chats; `-- --dry-run` previews and rolls back, `-- --reset` clears the demo projects' chats first). `npm run seed:chat` sets random test passwords in prisma/seed-chat.out.json
 
 ### Project
 - Stack: TypeScript, NestJS 11, Prisma 6, PostgreSQL 16, Socket.IO, Razorpay, Anthropic SDK (chat screening)
@@ -43,6 +43,7 @@ Used by the team skills (/write-spec, /document-feature, /create-tickets, /chang
 | notifications | none yet | src/modules/notifications |
 | support-tickets | none yet | src/modules/tickets |
 | work | none yet | src/modules/work |
-| chat | none yet (plan in docs/chat-module-plan.md) | src/modules/chat, src/common/adapters |
+| chat | docs/chat-api-contract.md (plan in docs/superpowers/plans/2026-12-18-chat-module.md) | src/modules/chat, src/common/adapters |
 | payments | none yet (flow spec in docs/payments/PAYMENT_FLOW_SPEC.md) | src/modules/payments, src/config |
+| doer | docs/specs/doer-work.md | src/modules/doer |
 | platform | none yet | src/main.ts, src/common, src/config, src/modules/health, prisma |

@@ -22,10 +22,21 @@ import { ChatRateLimitException, ChatService } from './chat.service';
 import { fromWireChannel } from './chat.types';
 import { WsProjectDto, WsSendMessageDto } from './dto/chat.dto';
 
-type Ack<T> = { ok: true; data: T } | { ok: false; error: { status: number; message: string; retryAfter?: number } };
+type Ack<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { status: number; message: string; retryAfter?: number } };
 
 interface ChatSocket extends Socket {
-  data: { user?: JwtPayload };
+  data: {
+    /**
+     * Settles once the handshake token is verified: the user, or null when rejected.
+     * Set synchronously on connection so an event that arrives while authentication is
+     * still running waits for it instead of being answered 401 (CH-008).
+     */
+    auth?: Promise<JwtPayload | null>;
+    /** Access token expiry (seconds since epoch); checked on every event. */
+    exp?: number;
+  };
 }
 
 /** Roles that receive the platform-wide held-message feed. Supervisors get theirs on their user room. */
@@ -58,18 +69,23 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     this.logger.log('Chat gateway ready on namespace /chat');
   }
 
-  async handleConnection(client: ChatSocket): Promise<void> {
-    try {
-      const user = await this.authenticate(client);
-      client.data.user = user;
-      await client.join(ChatRooms.user(user.sub));
-      if (MODERATION_FEED_ROLES.includes(user.role as Role)) {
-        await client.join(ChatRooms.moderation);
-      }
-    } catch {
-      client.emit('chat:error', { status: 401, message: 'Unauthorized' });
-      client.disconnect(true);
-    }
+  handleConnection(client: ChatSocket): Promise<JwtPayload | null> {
+    // Assigned before the first await, so every handler can wait on it.
+    client.data.auth = this.authenticate(client).then(
+      async ({ user, exp }) => {
+        client.data.exp = exp;
+        await client.join(ChatRooms.user(user.sub));
+        if (MODERATION_FEED_ROLES.includes(user.role as Role)) {
+          await client.join(ChatRooms.moderation);
+        }
+        return user;
+      },
+      () => {
+        this.reject(client, 'Unauthorized');
+        return null;
+      },
+    );
+    return client.data.auth;
   }
 
   @SubscribeMessage('chat:join')
@@ -106,15 +122,26 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
 
   // ---------------------------------------------------------------------------
 
-  private async authenticate(client: Socket): Promise<JwtPayload> {
+  /** Tells the client why (it refreshes its token on 401) and drops the connection. */
+  private reject(client: Socket, message: string, opts: { afterAck?: boolean } = {}): void {
+    client.emit('chat:error', { status: 401, message });
+    // Mid-session the pending ack is still sent first, so the caller's request also resolves.
+    if (opts.afterAck) setTimeout(() => client.disconnect(true), 0);
+    else client.disconnect(true);
+  }
+
+  private async authenticate(client: Socket): Promise<{ user: JwtPayload; exp?: number }> {
     const fromAuth = client.handshake.auth?.token as string | undefined;
     const header = client.handshake.headers.authorization;
     const raw = fromAuth ?? (header?.startsWith('Bearer ') ? header.slice(7) : undefined);
     if (!raw) throw new Error('missing token');
     const token = raw.startsWith('Bearer ') ? raw.slice(7) : raw;
 
-    const secret = this.config.get<string>('JWT_SECRET', 'super-secret-assignx-jwt-key-2026');
-    const payload = await this.jwt.verifyAsync<{ sub: string; sid?: string }>(token, { secret });
+    // Same as JwtAuthGuard: no fallback secret, a missing JWT_SECRET is a configuration error.
+    const secret = this.config.getOrThrow<string>('JWT_SECRET');
+    const payload = await this.jwt.verifyAsync<{ sub: string; sid?: string; exp?: number }>(token, {
+      secret,
+    });
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
@@ -123,7 +150,10 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     if (!user || user.status !== UserStatus.ACTIVE) throw new Error('inactive');
     if (!(await isSessionActive(this.prisma, payload))) throw new Error('session signed out');
 
-    return { sub: user.id, email: user.email, role: user.role, fullName: user.fullName ?? '' };
+    return {
+      user: { sub: user.id, email: user.email, role: user.role, fullName: user.fullName ?? '' },
+      exp: payload.exp,
+    };
   }
 
   private async leaveProjectRooms(client: Socket, projectId: string): Promise<void> {
@@ -137,9 +167,7 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     const instance = plainToInstance(cls, payload ?? {});
     const errors = await validate(instance, { whitelist: true, forbidNonWhitelisted: true });
     if (errors.length) {
-      const message = errors
-        .flatMap((e) => Object.values(e.constraints ?? {}))
-        .join('; ');
+      const message = errors.flatMap((e) => Object.values(e.constraints ?? {})).join('; ');
       throw new HttpException(message || 'Invalid payload', 400);
     }
     return instance;
@@ -150,8 +178,13 @@ export class ChatGateway implements OnGatewayInit, OnGatewayConnection {
     client: ChatSocket,
     fn: (user: JwtPayload) => Promise<T>,
   ): Promise<Ack<T>> {
-    const user = client.data.user;
+    const user = client.data.auth ? await client.data.auth : null;
     if (!user) return { ok: false, error: { status: 401, message: 'Unauthorized' } };
+    // An access token is short-lived; an open socket must not outlive it (CH-008).
+    if (client.data.exp !== undefined && Date.now() / 1000 >= client.data.exp) {
+      this.reject(client, 'Session expired', { afterAck: true });
+      return { ok: false, error: { status: 401, message: 'Session expired' } };
+    }
     try {
       return { ok: true, data: await fn(user) };
     } catch (e) {
