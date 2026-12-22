@@ -34,8 +34,8 @@ export class AuthController {
   @Post('register')
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({
-    summary: 'Register a user account (supports quick registration with name, email, password)',
-    description: 'Enforces age 18+ gate (BR-027) when date of birth is provided, and cross-surface identity uniqueness (BR-026). Defaults role to CLIENT.',
+    summary: 'Create an account, with a password or right after verifying the email with a code',
+    description: 'Email-code signup: call /auth/request-code, then /auth/verify-code (answers userExists: false), then this without a password within 30 minutes. Enforces age 18+ gate (BR-027) when date of birth is provided, and cross-surface identity uniqueness (BR-026). Defaults role to CLIENT.',
   })
   @ApiResponse({ status: 201, description: 'User successfully registered' })
   @ApiResponse({ status: 400, description: 'Validation failed or cross-surface identity violation' })

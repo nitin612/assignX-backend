@@ -23,10 +23,16 @@ export class RegisterDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   email: string;
 
-  @ApiProperty({ example: 'SecretP@ss123', minLength: 8 })
+  @ApiPropertyOptional({
+    example: 'SecretP@ss123',
+    minLength: 8,
+    description:
+      'Leave out for email-code signup. Then the email must have been verified with /auth/verify-code in the last 30 minutes, and fullName, phoneE164 and dateOfBirth are required.',
+  })
+  @IsOptional()
   @IsString()
   @MinLength(8, { message: 'Password must be at least 8 characters long' })
-  password: string;
+  password?: string;
 
   @ApiPropertyOptional({ example: 'Jane Doe', description: 'Full name (or use name)' })
   @IsOptional()

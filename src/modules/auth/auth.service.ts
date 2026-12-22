@@ -24,6 +24,8 @@ import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { TotpUtil } from '../../common/utils/totp.util';
 import {
+  EMAIL_VERIFIED_TTL_MS,
+  PUBLIC_OTP_PURPOSES,
   PUBLIC_SIGNUP_ROLES,
   TWO_FACTOR_CHALLENGE_TTL_MS,
   TWO_FACTOR_MAX_ATTEMPTS,
@@ -40,7 +42,8 @@ export class AuthService {
   ) {}
 
   /**
-   * Register a user. Supports both full registration and quick-registration (name, email, password)
+   * Register a user, either with a password or, without one, right after the email was verified
+   * with a code (/auth/verify-code answered `userExists: false`).
    */
   async register(dto: RegisterDto) {
     const role = dto.role || Role.CLIENT;
@@ -54,6 +57,10 @@ export class AuthService {
     // 1. Enforce BR-027: Age must be 18+ if dateOfBirth is provided
     if (dto.dateOfBirth) {
       this.validateAge(dto.dateOfBirth, role);
+    }
+
+    if (!dto.password) {
+      await this.assertCodeSignupAllowed(dto);
     }
 
     // 2. Enforce BR-026: Cross-surface identity uniqueness
@@ -70,8 +77,8 @@ export class AuthService {
       lastName = parts.slice(1).join(' ') || undefined;
     }
 
-    // 4. Hash password
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    // 4. Hash password (none for an email-code signup)
+    const passwordHash = dto.password ? await bcrypt.hash(dto.password, 10) : null;
 
     // 5. Create user and role profile in a transaction
     const user = await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -628,6 +635,32 @@ export class AuthService {
   }
 
   // --- Helper Methods ---
+
+  /**
+   * Signup without a password: the email must have been verified with a code recently, and the
+   * details the signup form collects are required (18+ gate, BR-027).
+   */
+  private async assertCodeSignupAllowed(dto: RegisterDto) {
+    const missing: string[] = [];
+    if (!(dto.fullName || dto.name || '').trim()) missing.push('Full name is required');
+    if (!dto.phoneE164) missing.push('Phone number is required');
+    if (!dto.dateOfBirth) missing.push('Date of birth is required');
+    if (missing.length > 0) throw new BadRequestException(missing);
+
+    const verified = await this.prisma.otp.findFirst({
+      where: {
+        email: dto.email,
+        purpose: { in: PUBLIC_OTP_PURPOSES },
+        consumedAt: { gt: new Date(Date.now() - EMAIL_VERIFIED_TTL_MS) },
+      },
+      select: { id: true },
+    });
+    if (!verified) {
+      throw new BadRequestException(
+        'Please verify your email with a new code before creating your account.',
+      );
+    }
+  }
 
   private validateAge(dobString: string, role: Role) {
     const dob = new Date(dobString);

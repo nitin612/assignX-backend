@@ -181,6 +181,62 @@ describe('AuthService', () => {
     });
   });
 
+  describe('register without a password (email-code signup)', () => {
+    /** The body the AssignX app sends from the last step of the new task form. */
+    const form = {
+      email: 'new@example.com',
+      fullName: 'Jane Doe',
+      phoneE164: '+919876543210',
+      dateOfBirth: '1998-04-02',
+      segment: ClientSegment.BUSINESS,
+      businessName: 'Acme',
+      acquisitionSource: 'Google',
+    };
+
+    beforeEach(() => {
+      prisma.user.findFirst.mockResolvedValue(null);
+      prisma.user.create.mockResolvedValue({ ...mockUser, passwordHash: null });
+      prisma.user.findUnique.mockResolvedValue({ ...mockUser, passwordHash: null });
+    });
+
+    it('creates the client without a password and signs them in', async () => {
+      prisma.otp.findFirst.mockResolvedValue({ id: 'otp-1' });
+
+      const result = await service.register(form);
+
+      expect(result.accessToken).toBe('test-jwt-token');
+      expect(result.refreshToken).toBeDefined();
+      const user = prisma.user.create.mock.calls[0][0].data;
+      expect(user).toMatchObject({ role: Role.CLIENT, passwordHash: null, firstName: 'Jane' });
+      expect(prisma.clientProfile.create.mock.calls[0][0].data).toMatchObject({
+        segment: ClientSegment.BUSINESS,
+        businessName: 'Acme',
+        acquisitionSource: 'Google',
+      });
+    });
+
+    it('accepts only an email verified in the last 30 minutes', async () => {
+      prisma.otp.findFirst.mockResolvedValue(null);
+
+      await expect(service.register(form)).rejects.toThrow(/verify your email/);
+      expect(prisma.user.create).not.toHaveBeenCalled();
+
+      const { where } = prisma.otp.findFirst.mock.calls[0][0];
+      expect(where.email).toBe(form.email);
+      expect(where.purpose.in).not.toContain(OtpPurpose.TWO_FACTOR_CHALLENGE);
+      const age = Date.now() - where.consumedAt.gt.getTime();
+      expect(Math.round(age / 60_000)).toBe(30);
+    });
+
+    it.each(['fullName', 'phoneE164', 'dateOfBirth'])('requires %s', async (key) => {
+      prisma.otp.findFirst.mockResolvedValue({ id: 'otp-1' });
+      await expect(service.register({ ...form, [key]: undefined })).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('login', () => {
     it('should login with correct email and password', async () => {
       const hashedPassword = await bcrypt.hash('ValidPassword123!', 10);
