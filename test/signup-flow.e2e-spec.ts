@@ -25,6 +25,7 @@ d('email-code signup and first task (e2e)', () => {
     segment: 'BUSINESS',
     businessName: 'Acme',
     acquisitionSource: 'Google',
+    notOnWhatsapp: true,
   };
   const post = (path: string, body: object, token?: string) => {
     const req = request(app.getHttpServer()).post(`/api/v1${path}`);
@@ -70,10 +71,21 @@ d('email-code signup and first task (e2e)', () => {
 
     const created = await post('/auth/register', form).expect(201);
     expect(created.body.user).toMatchObject({ email, role: 'CLIENT', fullName: 'Jane Doe' });
-    expect(created.body.user.clientProfile).toMatchObject({
-      segment: 'BUSINESS',
-      businessName: 'Acme',
-      acquisitionSource: 'Google',
+    // Every field on the form is stored.
+    const saved = await prisma.user.findUniqueOrThrow({
+      where: { email },
+      include: { clientProfile: true },
+    });
+    expect(saved).toMatchObject({
+      fullName: 'Jane Doe',
+      phoneE164,
+      dateOfBirth: new Date('1998-04-02'),
+      clientProfile: {
+        segment: 'BUSINESS',
+        businessName: 'Acme',
+        acquisitionSource: 'Google',
+        whatsappOptIn: false,
+      },
     });
     expect(JSON.stringify(created.body)).not.toContain('passwordHash');
 

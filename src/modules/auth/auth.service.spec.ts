@@ -215,6 +215,16 @@ describe('AuthService', () => {
       });
     });
 
+    it.each([
+      [true, false],
+      [false, true],
+      [undefined, true],
+    ])('stores notOnWhatsapp=%s as whatsappOptIn=%s', async (notOnWhatsapp, whatsappOptIn) => {
+      prisma.otp.findFirst.mockResolvedValue({ id: 'otp-1' });
+      await service.register({ ...form, notOnWhatsapp });
+      expect(prisma.clientProfile.create.mock.calls[0][0].data.whatsappOptIn).toBe(whatsappOptIn);
+    });
+
     it('accepts only an email verified in the last 30 minutes', async () => {
       prisma.otp.findFirst.mockResolvedValue(null);
 

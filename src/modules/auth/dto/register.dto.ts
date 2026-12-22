@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsIn,
@@ -126,6 +127,15 @@ export class RegisterDto {
   @IsOptional()
   @IsString()
   acquisitionSource?: string;
+
+  @ApiPropertyOptional({
+    example: false,
+    description:
+      'True when the client ticked "Not on WhatsApp" on the signup form. phoneE164 is then a normal phone number and WhatsApp notifications start switched off.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  notOnWhatsapp?: boolean;
 
   // Optional Doer Profile fields
   @ApiPropertyOptional({ example: ['Writing & Content', 'Design'] })

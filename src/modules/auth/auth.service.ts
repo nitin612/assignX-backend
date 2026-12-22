@@ -110,6 +110,7 @@ export class AuthService {
             gstin: dto.gstin,
             currency: dto.currency || 'INR',
             acquisitionSource: dto.acquisitionSource,
+            whatsappOptIn: !dto.notOnWhatsapp,
             referralCode,
           },
         });
