@@ -297,12 +297,13 @@ export class TaskSubmissionService {
     fileId: string,
   ): Promise<{ url: string; expiresAt: string }> {
     if (!UUID.test(taskId)) throw new NotFoundException(TASK_NOT_FOUND);
-    const task = await this.prisma.project.findUnique({
-      where: { id: taskId },
-      select: { clientId: true },
-    });
+    const [task, account] = await Promise.all([
+      this.prisma.project.findUnique({ where: { id: taskId }, select: { clientId: true } }),
+      // The role is read from the account, as GET /work/requests/:id does, not from the token.
+      this.prisma.user.findUnique({ where: { id: user.sub }, select: { role: true } }),
+    ]);
     // Not the owner and not staff: the same 404 as a task that doesn't exist.
-    if (!task || (task.clientId !== user.sub && !STAFF_ROLES.includes(user.role))) {
+    if (!task || !account || (task.clientId !== user.sub && !STAFF_ROLES.includes(account.role))) {
       throw new NotFoundException(TASK_NOT_FOUND);
     }
     if (!UUID.test(fileId)) throw new NotFoundException(FILE_NOT_FOUND);

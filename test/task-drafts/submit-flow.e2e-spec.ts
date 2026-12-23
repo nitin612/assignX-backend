@@ -565,6 +565,9 @@ d('submit a task draft (AD-7, e2e)', () => {
       const res = await linkFor(await signToken(await makeUser(role))).expect(404);
       expect(res.body.message).toBe('task not found');
     }
+    // A token that says "staff" for an account that is a client: the account's role decides.
+    const pretender = await makeUser(Role.CLIENT);
+    await linkFor(await signToken({ ...pretender, role: Role.SUPPORT })).expect(404);
     await request(server()).post(`/api/v1/tasks/${task.id}/files/${fileId}/link`).expect(401);
     // A file id from another task, a made-up id, or a broken id gives "file not found".
     const other = await makeUser(Role.CLIENT);
