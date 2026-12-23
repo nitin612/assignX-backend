@@ -110,4 +110,28 @@ describe('GlobalExceptionFilter', () => {
     expect(jsonArg.timestamp).toBeDefined();
     expect(() => new Date(jsonArg.timestamp)).not.toThrow();
   });
+  it('passes per-field errors through, keeping only field and reason', () => {
+    const exception = new HttpException(
+      {
+        message: 'Some fields are not valid',
+        errors: [
+          { field: 'description', reason: 'must be text', extra: 'dropped' },
+          { field: 42, reason: 'not a string field' },
+          'junk',
+        ],
+      },
+      HttpStatus.BAD_REQUEST,
+    );
+
+    filter.catch(exception, mockHost);
+
+    const jsonArg = mockResponse.json.mock.calls[0][0];
+    expect(jsonArg).toMatchObject({ statusCode: 400, message: 'Some fields are not valid' });
+    expect(jsonArg.errors).toEqual([{ field: 'description', reason: 'must be text' }]);
+  });
+
+  it('adds no errors key when the exception has none', () => {
+    filter.catch(new HttpException('Not found', HttpStatus.NOT_FOUND), mockHost);
+    expect(mockResponse.json.mock.calls[0][0]).not.toHaveProperty('errors');
+  });
 });
