@@ -3,6 +3,13 @@ import { Observable, tap } from 'rxjs';
 import { Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
+/** Query values that open something on their own (e.g. a file download link) never reach the logs. */
+const SECRET_QUERY = /([?&](?:token|access_token|signature)=)[^&#]*/gi;
+
+export function redactUrl(url: string): string {
+  return url.replace(SECRET_QUERY, '$1***');
+}
+
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');
@@ -17,7 +24,8 @@ export class LoggingInterceptor implements NestInterceptor {
     request.headers['x-request-id'] = requestId;
     response.setHeader('x-request-id', requestId);
 
-    const { method, url } = request;
+    const { method } = request;
+    const url = redactUrl(request.url);
     const startTime = Date.now();
 
     return next.handle().pipe(
