@@ -2,7 +2,7 @@
 
 Status: Approved
 Owner (PM): jaspreet
-Last updated: 2026-12-23
+Last updated: 2026-12-24
 Requirement source: jaspreet's messages of 2026-12-22, PRD v1.0 sections 8.1 to 8.8 and 18.2, and the new task form in the client app (main at 76ab2bc)
 
 ## Summary
@@ -172,12 +172,13 @@ When things go wrong:
 7.6 A submitted draft becomes one task that belongs to the client, with the status "Awaiting quote".
 7.7 The task keeps every draft field separately: category (all 8, including Research & Business), description, category answers, extra notes, files, timing choice, urgency, and the agreement with its time and versions.
 7.8 The task's title is the first sentence of the description if it has 4 to 80 characters. A longer sentence is cut to 77 characters plus "...". A shorter one gives "<Category> task".
-7.9 The task's deadline is worked out from the day of submission in India time: 1 day later for "Within 24 hours", 3 days for "2 to 3 days", 7 days for "Within a week", the chosen date for "Custom date", and none for "No fixed deadline".
+7.9 The task's deadline is an exact moment, worked out in the client's time zone (7.21): exactly 24 hours after submission for "Within 24 hours"; the end (23:59:59) of the client's day 3 days after the submission day for "2 to 3 days", and 7 days after it for "Within a week"; the end of the chosen day in the client's time zone for "Custom date"; and none for "No fixed deadline". Everyone sees that moment in their own time zone. The task also keeps the deadline's date as the client sees it.
 7.10 A new task has no supervisor, budget, price, milestones or phases. These are not invented from the draft.
 7.11 The client gets the in-app notification "Work request received", and the task's chat opens with "Task submitted", as today.
-7.12 The answer to a submission contains the task's id, code, title, status and the fields in 7.7. It contains no supervisor details and no internal cost or margin.
+7.12 The answer to a submission contains the task's id, code, title, status, the fields in 7.7, and the deadline (its moment, its date as the client sees it, and the client's time zone). It contains no supervisor details and no internal cost or margin.
 7.13 After submission, the task's files open for the people who can open the task itself, with the same rules as 6.6 and 6.7.
 7.14 After submission, the person has no unfinished draft and can start a new one.
+7.21 The client's time zone is the one their browser reports when they submit, such as America/New_York. The client never types it.
 
 When things go wrong:
 
@@ -187,6 +188,7 @@ When things go wrong:
 7.18 If the email or phone belongs to a doer or staff account, no account and no task are created, and the message is "This email is already registered on our expert platform. Please use a different email, or contact support if you think this is a mistake." The draft stays.
 7.19 If the visitor is under 18, no account and no task are created, and the message is "You must be 18 or over to use AssignX." The draft stays.
 7.20 If the chat line or the notification fails, the task is still created.
+7.22 If the browser sends no time zone, or one that does not exist, India time is used and the submission still goes ahead.
 
 ## 8. Data
 
@@ -212,7 +214,7 @@ When things go wrong:
 - A6. New tasks get no supervisor, budget or milestones. Today's task API fills these with made-up values. The PRD assigns a supervisor only after payment. (affects 7.10)
 - A7. The form's question names, limits and 8 categories are the reference. Where the form has no limit, this spec sets one: styles and references 1,000, links 2,000, numbers 1,000,000. (affects 5.1 to 5.4)
 - A8. The hourly limits are 20 new drafts and 60 uploads per network address. (affects 3.14, 6.13)
-- A9. The deadline is counted in India time. (affects 7.9)
+- A9. The deadline is counted in the client's time zone, as their browser reports it, and in India time when it reports none. The client's time zone is kept on the task only, not on their account. (affects 7.9, 7.21, 7.22)
 - A10. Files are not scanned for viruses in this version, because no scanning service is set up. The PRD requires it. Until then, files are only downloaded, never opened. (affects 6.7, 6.10)
 - A11. Submitted draft records are kept for 7 days. (affects 8.4)
 
@@ -237,3 +239,4 @@ When things go wrong:
 | Date | What changed | Ticket |
 |------|--------------|--------|
 | 2026-12-22 | First version | — |
+| 2026-12-24 | Deadline counted in the client's time zone as an exact moment, instead of a date in India time; "Within 24 hours" is exactly 24 hours (7.9, 7.12, new 7.21 and 7.22, A9) | AD-9 |
