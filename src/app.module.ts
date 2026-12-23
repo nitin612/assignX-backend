@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import configuration from './config/configuration';
 import { validateEnv } from './config/env.validation';
@@ -13,6 +14,7 @@ import { TicketsModule } from './modules/tickets/tickets.module';
 import { WorkModule } from './modules/work/work.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { DoerModule } from './modules/doer/doer.module';
+import { TaskDraftsModule } from './modules/task-drafts/task-drafts.module';
 
 @Module({
   imports: [
@@ -32,6 +34,7 @@ import { DoerModule } from './modules/doer/doer.module';
         },
       ],
     }),
+    ScheduleModule.forRoot(),
     PrismaModule,
     HealthModule,
     AuthModule,
@@ -41,6 +44,7 @@ import { DoerModule } from './modules/doer/doer.module';
     WorkModule,
     ChatModule,
     DoerModule,
+    TaskDraftsModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

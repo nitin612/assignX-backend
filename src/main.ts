@@ -4,6 +4,7 @@ import { ValidationPipe, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import * as path from 'path';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
@@ -33,6 +34,10 @@ async function bootstrap() {
 
   // Security headers
   app.use(helmet());
+
+  // Reads the task-drafts key cookie (ax_draft). CORS below already allows credentials
+  // only for the configured origins, so the browser sends it.
+  app.use(cookieParser());
 
   // CORS
   app.enableCors({
