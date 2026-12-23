@@ -19,6 +19,28 @@ interface ErrorResponse {
   timestamp: string;
   requestId?: string;
   retryAfter?: number;
+  /** Per-field problems, when the exception carries them (e.g. task drafts: { field, reason }). */
+  errors?: FieldProblem[];
+}
+
+interface FieldProblem {
+  field: string;
+  reason: string;
+}
+
+/** Keeps only well-formed { field, reason } entries, as plain strings. */
+function fieldProblems(value: unknown): FieldProblem[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const problems = value
+    .filter(
+      (e): e is FieldProblem =>
+        typeof e === 'object' &&
+        e !== null &&
+        typeof (e as FieldProblem).field === 'string' &&
+        typeof (e as FieldProblem).reason === 'string',
+    )
+    .map((e) => ({ field: e.field, reason: e.reason }));
+  return problems.length > 0 ? problems : undefined;
 }
 
 @Catch()
@@ -34,10 +56,15 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     const errorResponse = this.buildErrorResponse(exception, request.url, requestId);
 
     // 429 responses carry a retry-after value (PRD §18.7)
-    if (exception instanceof HttpException && errorResponse.statusCode === HttpStatus.TOO_MANY_REQUESTS) {
+    if (
+      exception instanceof HttpException &&
+      errorResponse.statusCode === HttpStatus.TOO_MANY_REQUESTS
+    ) {
       const body = exception.getResponse();
       const retryAfter =
-        typeof body === 'object' && body !== null ? (body as Record<string, unknown>).retryAfter : undefined;
+        typeof body === 'object' && body !== null
+          ? (body as Record<string, unknown>).retryAfter
+          : undefined;
       if (typeof retryAfter === 'number') {
         response.setHeader('Retry-After', String(retryAfter));
         errorResponse.retryAfter = retryAfter;
@@ -70,8 +97,10 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       const exceptionResponse = exception.getResponse();
 
       let message: string;
+      let errors: FieldProblem[] | undefined;
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
         const resp = exceptionResponse as Record<string, unknown>;
+        errors = fieldProblems(resp.errors);
         if (Array.isArray(resp.message)) {
           message = resp.message.join('; ');
         } else if (typeof resp.message === 'string') {
@@ -91,6 +120,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         path,
         timestamp: new Date().toISOString(),
         ...(requestId && { requestId }),
+        ...(errors && { errors }),
       };
     }
 
