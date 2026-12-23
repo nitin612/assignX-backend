@@ -425,6 +425,10 @@ model Project {
   currency            String        @default("INR (₹)")
   timelineType        TimelineType  @default(DEADLINE) @map("timeline_type")
   deadlineDate        DateTime?     @map("deadline_date") @db.Date
+  /// The exact moment of the deadline (AD-9), worked out in clientTimeZone.
+  deadlineAt          DateTime?     @map("deadline_at") @db.Timestamptz(3)
+  /// IANA time zone the deadline was counted in, such as America/New_York (AD-9).
+  clientTimeZone      String?       @map("client_time_zone")
   deadlineText        String?       @map("deadline_text")
   status              ProjectStatus @default(UNDER_REVIEW)
   progress            Int           @default(5)
