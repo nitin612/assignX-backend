@@ -8,7 +8,7 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { getStorageToken, ThrottlerStorageService } from '@nestjs/throttler';
-import { Role } from '@prisma/client';
+import { Role, TaskTiming } from '@prisma/client';
 import cookieParser from 'cookie-parser';
 import { createHmac, randomBytes } from 'crypto';
 import * as fs from 'fs';
@@ -18,7 +18,7 @@ import request from 'supertest';
 import { GlobalExceptionFilter } from '../../src/common/filters/global-exception.filter';
 import { PrismaService } from '../../src/database/prisma/prisma.service';
 import { ChatService } from '../../src/modules/chat/chat.service';
-import { indiaToday } from '../../src/modules/task-drafts/task-deadline';
+import { taskDeadline } from '../../src/modules/task-drafts/task-deadline';
 import { TaskSubmissionService } from '../../src/modules/task-drafts/task-submission.service';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -195,7 +195,17 @@ d('submit a task draft (AD-7, e2e)', () => {
       ],
       timing: '2_3_days',
       customDate: null,
-      deadline: new Date(indiaToday(submittedAt).getTime() + 3 * DAY_MS).toISOString().slice(0, 10),
+      // AD-9: no time zone sent, so India time (7.22).
+      deadline: taskDeadline(TaskTiming.TWO_TO_THREE_DAYS, null, 'Asia/Kolkata', submittedAt)!
+        .date.toISOString()
+        .slice(0, 10),
+      deadlineAt: taskDeadline(
+        TaskTiming.TWO_TO_THREE_DAYS,
+        null,
+        'Asia/Kolkata',
+        submittedAt,
+      )!.at.toISOString(),
+      clientTimeZone: 'Asia/Kolkata',
       urgency: 'standard',
       agreement: {
         acceptedAt: expect.any(String),
@@ -490,15 +500,25 @@ d('submit a task draft (AD-7, e2e)', () => {
     expect(await prisma.message.count({ where: { projectId: res.body.id } })).toBe(0);
   });
 
-  it('AC11 (7.9): the deadline for each choice, counted in India time', async () => {
+  it("AD-9 AC1-AC7 (7.9, 7.12, 7.21, 7.22): the deadline is counted in the browser's time zone", async () => {
     const custom = new Date(Date.now() + 20 * DAY_MS).toISOString().slice(0, 10);
-    const cases: [string, string | null, number | null][] = [
-      ['24h', null, 1],
-      ['1_week', null, 7],
-      ['custom', custom, null],
-      ['none', null, null],
+    const cases: [string, string | null, unknown, string, TaskTiming][] = [
+      ['2_3_days', null, 'America/New_York', 'America/New_York', TaskTiming.TWO_TO_THREE_DAYS],
+      ['1_week', null, 'Australia/Sydney', 'Australia/Sydney', TaskTiming.WITHIN_A_WEEK],
+      ['custom', custom, 'Europe/London', 'Europe/London', TaskTiming.CUSTOM_DATE],
+      ['24h', null, 'America/Los_Angeles', 'America/Los_Angeles', TaskTiming.WITHIN_24_HOURS],
+      // 7.22: an unknown or broken time zone means India time, and submit still works.
+      ['2_3_days', null, 'Mars/Olympus', 'Asia/Kolkata', TaskTiming.TWO_TO_THREE_DAYS],
+      [
+        '2_3_days',
+        null,
+        { zone: 'America/New_York' },
+        'Asia/Kolkata',
+        TaskTiming.TWO_TO_THREE_DAYS,
+      ],
+      ['none', null, 'America/New_York', 'America/New_York', TaskTiming.NO_FIXED_DEADLINE],
     ];
-    for (const [timing, customDate, days] of cases) {
+    for (const [timing, customDate, sentZone, usedZone, enumTiming] of cases) {
       const user = await makeUser(Role.CLIENT);
       const auth = await signToken(user);
       await post('/task-drafts', { category: 'writing' }, auth).expect(201);
@@ -507,15 +527,119 @@ d('submit a task draft (AD-7, e2e)', () => {
         .set('Authorization', auth)
         .send({ ...COMPLETE, timing, ...(customDate && { customDate }) })
         .expect(200);
-      const res = await submit(auth).expect(201);
-      const expected =
-        days !== null
-          ? new Date(indiaToday(new Date()).getTime() + days * DAY_MS).toISOString().slice(0, 10)
-          : customDate;
-      expect(res.body.deadline).toBe(expected);
+      const before = new Date();
+      const res = await post('/task-drafts/current/submit', { timeZone: sentZone }, auth).expect(
+        201,
+      );
+      const after = new Date();
+      const expected = [before, after].map((at) =>
+        taskDeadline(
+          enumTiming,
+          customDate ? new Date(`${customDate}T00:00:00Z`) : null,
+          usedZone,
+          at,
+        ),
+      );
+      expect(res.body.clientTimeZone).toBe(usedZone);
       const row = await prisma.project.findUniqueOrThrow({ where: { id: res.body.id } });
-      expect(row.timelineType).toBe(expected ? 'DEADLINE' : 'FLEXIBLE');
+      expect(row.clientTimeZone).toBe(usedZone);
+      if (enumTiming === TaskTiming.NO_FIXED_DEADLINE) {
+        expect(res.body).toMatchObject({ deadline: null, deadlineAt: null });
+        expect(row).toMatchObject({
+          deadlineAt: null,
+          deadlineDate: null,
+          timelineType: 'FLEXIBLE',
+        });
+        continue;
+      }
+      if (enumTiming === TaskTiming.WITHIN_24_HOURS) {
+        // AC2: exactly 24 hours after the moment of submission.
+        const at = new Date(res.body.deadlineAt).getTime();
+        expect(at).toBeGreaterThanOrEqual(before.getTime() + DAY_MS);
+        expect(at).toBeLessThanOrEqual(after.getTime() + DAY_MS);
+      } else {
+        expect(expected.map((d) => d!.at.toISOString())).toContain(res.body.deadlineAt);
+        // 23:59:59 on the deadline day, read in the client's own zone
+        const local = new Intl.DateTimeFormat('en-GB', {
+          timeZone: usedZone,
+          hourCycle: 'h23',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }).format(new Date(res.body.deadlineAt));
+        expect(local).toBe('23:59:59');
+      }
+      expect(expected.map((d) => d!.date.toISOString().slice(0, 10))).toContain(res.body.deadline);
+      if (customDate) expect(res.body.deadline).toBe(customDate);
+      expect(row.deadlineAt!.toISOString()).toBe(res.body.deadlineAt);
+      expect(row.deadlineDate!.toISOString().slice(0, 10)).toBe(res.body.deadline);
+      expect(row.timelineType).toBe('DEADLINE');
     }
+  });
+
+  it('AD-9 AC8: /work create, quick create and draft update count the chosen day in the client zone', async () => {
+    const user = await makeUser(Role.CLIENT);
+    const auth = await signToken(user);
+    const body = {
+      outcomeDescription: 'Build a landing page',
+      category: 'WEBSITE_DEVELOPMENT',
+      title: 'Landing page',
+      timelineType: 'deadline',
+      deadlineDate: '2027-06-15',
+    };
+    const row = (id: string) => prisma.project.findUniqueOrThrow({ where: { id } });
+
+    // New York in June is UTC-4: 15 Jun 23:59:59 there is 16 Jun 03:59:59 UTC.
+    const ny = await post('/work/requests', { ...body, timeZone: 'America/New_York' }, auth).expect(
+      201,
+    );
+    expect(await row(ny.body.id)).toMatchObject({
+      deadlineAt: new Date('2027-06-16T03:59:59.000Z'),
+      clientTimeZone: 'America/New_York',
+      deadlineDate: new Date('2027-06-15T00:00:00.000Z'),
+    });
+
+    // No time zone: India time, 15 Jun 23:59:59 IST.
+    const india = await post('/work/requests', body, auth).expect(201);
+    expect(await row(india.body.id)).toMatchObject({
+      deadlineAt: new Date('2027-06-15T18:29:59.000Z'),
+      clientTimeZone: 'Asia/Kolkata',
+    });
+
+    // ASAP with no day: no deadline moment.
+    const asap = await post(
+      '/work/requests',
+      { ...body, timelineType: 'asap', deadlineDate: undefined, timeZone: 'Europe/London' },
+      auth,
+    ).expect(201);
+    expect(await row(asap.body.id)).toMatchObject({
+      deadlineAt: null,
+      clientTimeZone: 'Europe/London',
+    });
+
+    // Quick create, signed in.
+    const quick = await post(
+      '/work/requests/quick',
+      { ...body, title: undefined, timeZone: 'Australia/Sydney' },
+      auth,
+    ).expect(201);
+    expect(await row(quick.body.project.id)).toMatchObject({
+      deadlineAt: new Date('2027-06-15T13:59:59.000Z'), // Sydney in June is UTC+10
+      clientTimeZone: 'Australia/Sydney',
+    });
+
+    // A draft submitted later, from London (UTC+1 in June).
+    const draft = await post('/work/requests', { ...body, isDraft: true }, auth).expect(201);
+    await request(server())
+      .put(`/api/v1/work/drafts/${draft.body.id}`)
+      .set('Authorization', auth)
+      .send({ timeZone: 'Europe/London', submit: true })
+      .expect(200);
+    expect(await row(draft.body.id)).toMatchObject({
+      deadlineAt: new Date('2027-06-15T22:59:59.000Z'),
+      clientTimeZone: 'Europe/London',
+      status: 'UNDER_REVIEW',
+    });
   });
 
   it('AC10 (7.8): a first sentence under 4 characters gives "<Category> task"', async () => {

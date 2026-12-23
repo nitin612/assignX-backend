@@ -1,4 +1,5 @@
 import {
+  Body,
   CanActivate,
   Controller,
   ExecutionContext,
@@ -17,6 +18,7 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiBody,
   ApiCookieAuth,
   ApiOkResponse,
   ApiOperation,
@@ -106,7 +108,26 @@ const TASK_SCHEMA = {
     files: { type: 'array', items: TASK_FILE_SCHEMA },
     timing: { type: 'string', example: '2_3_days' },
     customDate: { type: 'string', format: 'date', nullable: true },
-    deadline: { type: 'string', format: 'date', nullable: true, example: '2026-12-27' },
+    deadline: {
+      type: 'string',
+      format: 'date',
+      nullable: true,
+      example: '2026-12-26',
+      description: "The deadline's day as the client sees it",
+    },
+    deadlineAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+      example: '2026-12-27T04:59:59.000Z',
+      description:
+        "The exact moment of the deadline, in UTC. Show it in the viewer's own time zone.",
+    },
+    clientTimeZone: {
+      type: 'string',
+      example: 'America/New_York',
+      description: 'The time zone the deadline was counted in',
+    },
     urgency: { type: 'string', example: 'standard' },
     agreement: {
       type: 'object',
@@ -139,6 +160,21 @@ export class TaskSubmissionController {
       'Creates one task with status AWAITING_QUOTE, no supervisor, no budget. Sending it again returns the ' +
       'same task with 200.',
   })
+  @ApiBody({
+    required: false,
+    schema: {
+      type: 'object',
+      properties: {
+        timeZone: {
+          type: 'string',
+          example: 'America/New_York',
+          description:
+            "The browser's time zone: Intl.DateTimeFormat().resolvedOptions().timeZone. The deadline is " +
+            'counted in it. Missing or unknown: India time (Asia/Kolkata), and submit still works.',
+        },
+      },
+    },
+  })
   @ApiResponse({ status: 201, description: 'Task created', schema: TASK_SCHEMA })
   @ApiResponse({
     status: 200,
@@ -164,8 +200,9 @@ export class TaskSubmissionController {
   async submit(
     @DraftContext() ctx: DraftRequestContext,
     @Res({ passthrough: true }) res: Response,
+    @Body('timeZone') timeZone: unknown,
   ) {
-    const result = await this.submission.submit(ctx, res);
+    const result = await this.submission.submit(ctx, res, timeZone);
     res.status(result.created ? HttpStatus.CREATED : HttpStatus.OK);
     return result.task;
   }

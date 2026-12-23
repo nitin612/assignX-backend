@@ -29,7 +29,7 @@ import { DraftRequestContext } from './draft-context.decorator';
 import { DraftIdentityService } from './draft-identity.service';
 import { logDraftAction } from './draft-log';
 import { DraftStorageService } from './draft-storage.service';
-import { taskDeadline } from './task-deadline';
+import { resolveTimeZone, taskDeadline } from './task-deadline';
 import {
   categoryRuleByCategory,
   formValueForTiming,
@@ -84,6 +84,8 @@ export interface TaskResponse {
   timing: string;
   customDate: string | null;
   deadline: string | null;
+  deadlineAt: string | null;
+  clientTimeZone: string | null;
   urgency: string;
   agreement: {
     acceptedAt: string | null;
@@ -135,6 +137,8 @@ const TASK_SELECT = {
   timing: true,
   customDate: true,
   deadlineDate: true,
+  deadlineAt: true,
+  clientTimeZone: true,
   urgency: true,
   termsAcceptedAt: true,
   termsVersion: true,
@@ -173,6 +177,8 @@ export function toTaskResponse(task: TaskRow): TaskResponse {
     timing: task.timing ? formValueForTiming(task.timing) : 'none',
     customDate: dateOnly(task.customDate),
     deadline: dateOnly(task.deadlineDate),
+    deadlineAt: task.deadlineAt?.toISOString() ?? null,
+    clientTimeZone: task.clientTimeZone,
     urgency: formValueForUrgency(task.urgency),
     agreement: {
       acceptedAt: task.termsAcceptedAt?.toISOString() ?? null,
@@ -208,13 +214,18 @@ export class TaskSubmissionService {
     this.apiPrefix = config.get<string>('api.prefix', 'api/v1');
   }
 
-  /** Spec 7.4 to 7.17. `ctx.user` is always set: the controller requires sign-in (1.3). */
+  /**
+   * Spec 7.4 to 7.17. `ctx.user` is always set: the controller requires sign-in (1.3).
+   * `timeZone` is what the browser reports (7.21); a missing or wrong one means India (7.22).
+   */
   async submit(
     ctx: DraftRequestContext,
     res: Response,
+    timeZone?: unknown,
     now: Date = new Date(),
   ): Promise<SubmitResult> {
     const user = ctx.user as JwtPayload;
+    const zone = resolveTimeZone(timeZone);
     const current = await this.identity.findCurrent(ctx);
     if (!current) return this.repeatOrNotFound(user.sub, now);
 
@@ -244,7 +255,7 @@ export class TaskSubmissionService {
             throw new BadRequestException({ message: 'Some fields are not valid', errors });
           }
 
-          const taskId = await this.createTask(tx, draft, user.sub, now);
+          const taskId = await this.createTask(tx, draft, user.sub, zone, now);
           if (draft.files.length > 0) {
             await tx.projectAttachment.createMany({
               data: draft.files.map((file) => {
@@ -362,11 +373,12 @@ export class TaskSubmissionService {
     tx: Prisma.TransactionClient,
     draft: TaskDraft,
     clientId: string,
+    timeZone: string,
     now: Date,
   ): Promise<string> {
     const category = draft.category as TaskCategory; // checked by checkForSubmit
     const description = (draft.description ?? '').trim();
-    const deadline = taskDeadline(draft.timing, draft.customDate, now);
+    const deadline = taskDeadline(draft.timing, draft.customDate, timeZone, now);
     const project = await tx.project.create({
       data: {
         projectCode: await this.newProjectCode(tx),
@@ -380,7 +392,9 @@ export class TaskSubmissionService {
         timing: draft.timing,
         customDate: draft.customDate,
         timelineType: deadline ? TimelineType.DEADLINE : TimelineType.FLEXIBLE,
-        deadlineDate: deadline,
+        deadlineDate: deadline?.date ?? null,
+        deadlineAt: deadline?.at ?? null,
+        clientTimeZone: timeZone,
         urgency: draft.urgency,
         termsAcceptedAt: draft.termsAcceptedAt,
         termsVersion: draft.termsVersion,

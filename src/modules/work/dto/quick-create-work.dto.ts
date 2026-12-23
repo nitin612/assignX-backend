@@ -1,4 +1,5 @@
 import {
+  Allow,
   IsString,
   IsNotEmpty,
   IsOptional,
@@ -88,6 +89,15 @@ export class QuickCreateWorkDto {
   @IsOptional()
   @IsString()
   deadlineDate?: string;
+
+  @ApiPropertyOptional({
+    example: 'America/New_York',
+    description:
+      "The browser's time zone: Intl.DateTimeFormat().resolvedOptions().timeZone. deadlineDate is the " +
+      'last day in this zone (until 23:59:59). Missing or unknown: India time (Asia/Kolkata).',
+  })
+  @Allow()
+  timeZone?: unknown;
 
   @ApiPropertyOptional({
     description: 'Registration info for guest users creating project without being logged in',

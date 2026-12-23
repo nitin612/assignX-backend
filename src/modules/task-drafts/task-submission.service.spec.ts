@@ -12,7 +12,17 @@ import { PrismaService } from '../../database/prisma/prisma.service';
 import { ChatLifecycleService } from '../chat/chat-lifecycle.service';
 import { DraftIdentityService } from './draft-identity.service';
 import { DraftStorageService } from './draft-storage.service';
-import { indiaToday, taskDeadline } from './task-deadline';
+import {
+  DEFAULT_TIME_ZONE,
+  Deadline,
+  addDays,
+  chosenDayDeadline,
+  dayOf,
+  endOfLocalDay,
+  localDay,
+  resolveTimeZone,
+  taskDeadline,
+} from './task-deadline';
 import { TASK_CATEGORIES } from './task-form.catalog';
 import {
   SUBMIT_FAILED,
@@ -70,31 +80,135 @@ describe('task title (AD-7, AC10, spec 7.8)', () => {
   });
 });
 
-describe('task deadline (AD-7, AC11, spec 7.9, India time)', () => {
-  // 2026-12-24 20:00 UTC is already 2026-12-25 01:30 in India.
-  const lateUtc = new Date('2026-12-24T20:00:00.000Z');
-  const morningUtc = new Date('2026-12-24T05:00:00.000Z'); // 10:30 in India, same day
+describe("task deadline in the client's time zone (AD-9, spec 7.9, 7.21, 7.22)", () => {
+  const NY = 'America/New_York';
+  const iso = (d: Deadline | null) =>
+    d && { at: d.at.toISOString(), date: d.date.toISOString().slice(0, 10) };
 
-  it('counts from the day it is in India, not in UTC', () => {
-    expect(indiaToday(lateUtc)).toEqual(day('2026-12-25'));
-    expect(indiaToday(morningUtc)).toEqual(day('2026-12-24'));
-    expect(indiaToday(new Date('2026-12-24T18:29:59.999Z'))).toEqual(day('2026-12-24'));
-    expect(indiaToday(new Date('2026-12-24T18:30:00.000Z'))).toEqual(day('2026-12-25'));
+  it('AC1: New York, "2 to 3 days" at 2 PM on 23 Dec ends 26 Dec 23:59:59 New York, 27 Dec 10:29 in India', () => {
+    const now = new Date('2026-12-23T19:00:00Z'); // 2 PM in New York
+    const d = taskDeadline(TaskTiming.TWO_TO_THREE_DAYS, null, NY, now);
+    expect(iso(d)).toEqual({ at: '2026-12-27T04:59:59.000Z', date: '2026-12-26' });
+    const inIndia = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(d!.at);
+    expect(inIndia).toBe('27 Dec 2026, 10:29');
   });
 
-  it('adds 1, 3 or 7 days for the three fixed choices', () => {
-    expect(taskDeadline(TaskTiming.WITHIN_24_HOURS, null, morningUtc)).toEqual(day('2026-12-25'));
-    expect(taskDeadline(TaskTiming.TWO_TO_THREE_DAYS, null, morningUtc)).toEqual(day('2026-12-27'));
-    expect(taskDeadline(TaskTiming.WITHIN_A_WEEK, null, morningUtc)).toEqual(day('2026-12-31'));
-    expect(taskDeadline(TaskTiming.WITHIN_A_WEEK, null, lateUtc)).toEqual(day('2027-01-01'));
+  it('AC2: "Within 24 hours" is exactly 24 hours after submission', () => {
+    const now = new Date('2026-12-23T19:00:00.123Z');
+    const d = taskDeadline(TaskTiming.WITHIN_24_HOURS, null, NY, now);
+    expect(d!.at.getTime() - now.getTime()).toBe(24 * 60 * 60 * 1000);
+    expect(iso(d)!.date).toBe('2026-12-24'); // the day it falls on in New York
   });
 
-  it('uses the chosen date for a custom date, and none for no fixed deadline', () => {
-    expect(taskDeadline(TaskTiming.CUSTOM_DATE, day('2027-02-14'), morningUtc)).toEqual(
-      day('2027-02-14'),
+  it('AC3: "Within a week" ends 23:59:59 local, across the US daylight saving change (14 Mar 2027)', () => {
+    const now = new Date('2027-03-10T18:00:00Z'); // 10 AM PST in Los Angeles
+    const d = taskDeadline(TaskTiming.WITHIN_A_WEEK, null, 'America/Los_Angeles', now);
+    expect(iso(d)).toEqual({ at: '2027-03-18T06:59:59.000Z', date: '2027-03-17' }); // PDT, UTC-7
+  });
+
+  it('AC3: a custom date ends 23:59:59 on that day in the client zone, also on daylight saving days', () => {
+    const custom = (day: string, zone: string) =>
+      iso(taskDeadline(TaskTiming.CUSTOM_DATE, new Date(`${day}T00:00:00Z`), zone));
+    expect(custom('2027-03-14', NY)).toEqual({
+      at: '2027-03-15T03:59:59.000Z',
+      date: '2027-03-14',
+    });
+    expect(custom('2027-11-07', NY)).toEqual({
+      at: '2027-11-08T04:59:59.000Z',
+      date: '2027-11-07',
+    });
+    // Sydney leaves daylight saving at 3 AM on 4 Apr 2027 (+11 to +10): 3 Apr ends while still +11.
+    expect(custom('2027-04-03', 'Australia/Sydney')).toEqual({
+      at: '2027-04-03T12:59:59.000Z',
+      date: '2027-04-03',
+    });
+    expect(custom('2027-01-01', 'Europe/London')).toEqual({
+      at: '2027-01-01T23:59:59.000Z',
+      date: '2027-01-01',
+    });
+    expect(custom('2027-01-01', 'Asia/Kolkata')).toEqual({
+      at: '2027-01-01T18:29:59.000Z',
+      date: '2027-01-01',
+    });
+  });
+
+  it('counts from the client day: late night in New York, a year end in Sydney, a month end, and India', () => {
+    const three = (now: string, zone: string) =>
+      iso(taskDeadline(TaskTiming.TWO_TO_THREE_DAYS, null, zone, new Date(now)));
+    // 23:30 on 23 Dec in New York (already 24 Dec in UTC)
+    expect(three('2026-12-24T04:30:00Z', NY)!.date).toBe('2026-12-26');
+    // 10 AM on 31 Dec in Sydney (still 30 Dec in UTC)
+    expect(three('2026-12-30T23:00:00Z', 'Australia/Sydney')).toEqual({
+      at: '2027-01-03T12:59:59.000Z',
+      date: '2027-01-03',
+    });
+    expect(three('2027-01-29T15:00:00Z', NY)!.date).toBe('2027-02-01');
+    // 00:39 on 24 Dec in India (still 23 Dec in UTC)
+    expect(three('2026-12-23T19:09:00Z', 'Asia/Kolkata')).toEqual({
+      at: '2026-12-27T18:29:59.000Z',
+      date: '2026-12-27',
+    });
+  });
+
+  it('AC4: "No fixed deadline" has none', () => {
+    expect(
+      taskDeadline(TaskTiming.NO_FIXED_DEADLINE, new Date('2027-02-14T00:00:00Z'), NY),
+    ).toBeNull();
+    expect(taskDeadline(null, null, NY)).toBeNull();
+  });
+
+  it('AC6 (7.22): a missing or unknown time zone means India time, and never throws', () => {
+    expect(resolveTimeZone('America/New_York')).toBe('America/New_York');
+    expect(resolveTimeZone('  Europe/London ')).toBe('Europe/London');
+    for (const bad of [
+      undefined,
+      null,
+      '',
+      '   ',
+      'Mars/Olympus',
+      'not a zone',
+      42,
+      {},
+      ['Asia/Tokyo'],
+      'A'.repeat(65),
+    ]) {
+      expect(resolveTimeZone(bad)).toBe(DEFAULT_TIME_ZONE);
+    }
+    expect(DEFAULT_TIME_ZONE).toBe('Asia/Kolkata');
+  });
+
+  it('AC8: /work: the day the client picked ends 23:59:59 in their zone; no day means no deadline', () => {
+    expect(chosenDayDeadline('2026-12-26', NY)!.at.toISOString()).toBe('2026-12-27T04:59:59.000Z');
+    expect(chosenDayDeadline('2026-12-26T00:00:00.000Z', NY)!.at.toISOString()).toBe(
+      '2026-12-27T04:59:59.000Z',
     );
-    expect(taskDeadline(TaskTiming.NO_FIXED_DEADLINE, day('2027-02-14'), morningUtc)).toBeNull();
-    expect(taskDeadline(null, null, morningUtc)).toBeNull();
+    expect(
+      chosenDayDeadline(new Date('2026-12-26T00:00:00Z'), 'Asia/Kolkata')!.at.toISOString(),
+    ).toBe('2026-12-26T18:29:59.000Z');
+    for (const none of [undefined, null, '', 'next week', '2027-02-30']) {
+      expect(chosenDayDeadline(none, NY)).toBeNull();
+    }
+  });
+
+  it('helpers: day arithmetic and reading days', () => {
+    expect(addDays({ year: 2028, month: 2, day: 28 }, 1)).toEqual({
+      year: 2028,
+      month: 2,
+      day: 29,
+    });
+    expect(dayOf('2027-02-30')).toBeNull();
+    expect(localDay(new Date('2026-12-24T04:30:00Z'), NY)).toEqual({
+      year: 2026,
+      month: 12,
+      day: 23,
+    });
+    expect(endOfLocalDay({ year: 2026, month: 6, day: 1 }, 'UTC').toISOString()).toBe(
+      '2026-06-01T23:59:59.000Z',
+    );
   });
 });
 
@@ -130,6 +244,8 @@ describe('task answer (AD-7, AC14, spec 7.12)', () => {
       timing: TaskTiming.TWO_TO_THREE_DAYS,
       customDate: null,
       deadlineDate: day('2026-12-27'),
+      deadlineAt: new Date('2026-12-27T18:29:59.000Z'),
+      clientTimeZone: 'Asia/Kolkata',
       urgency: ProjectUrgency.STANDARD,
       termsAcceptedAt: new Date('2026-12-24T05:00:00.000Z'),
       termsVersion: 't1',
@@ -143,8 +259,10 @@ describe('task answer (AD-7, AC14, spec 7.12)', () => {
         'answers',
         'category',
         'createdAt',
+        'clientTimeZone',
         'customDate',
         'deadline',
+        'deadlineAt',
         'description',
         'extraNotes',
         'files',
@@ -160,6 +278,8 @@ describe('task answer (AD-7, AC14, spec 7.12)', () => {
       category: 'design',
       timing: '2_3_days',
       deadline: '2026-12-27',
+      deadlineAt: '2026-12-27T18:29:59.000Z',
+      clientTimeZone: 'Asia/Kolkata',
       urgency: 'standard',
       files: [{ id: 'a1', name: 'brief.pdf', type: 'application/pdf', sizeBytes: 10 }],
       agreement: {

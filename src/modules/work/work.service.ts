@@ -25,6 +25,7 @@ import { QuickCreateWorkDto } from './dto/quick-create-work.dto';
 import { UpdateDraftDto } from './dto/update-draft.dto';
 import { JwtPayload } from '../auth/decorators/current-user.decorator';
 import { ChatLifecycleService } from '../chat/chat-lifecycle.service';
+import { chosenDayDeadline, resolveTimeZone } from '../task-drafts/task-deadline';
 
 export interface PromptTemplate {
   icon: string;
@@ -385,6 +386,10 @@ export class WorkService {
         deadlineDate = d;
       }
     }
+    // AD-9: the same deadline rule as the task form: the end of the chosen day in the
+    // client's time zone (India time when the browser sends none).
+    const clientTimeZone = resolveTimeZone(dto.timeZone);
+    const deadlineAt = chosenDayDeadline(dto.deadlineDate, clientTimeZone)?.at ?? null;
 
     // Title fallback
     const title =
@@ -420,6 +425,8 @@ export class WorkService {
           currency: dto.currency || 'INR (₹)',
           timelineType,
           deadlineDate,
+          deadlineAt,
+          clientTimeZone,
           deadlineText: dto.deadlineText,
           status,
           progress: isDraft ? 0 : 5,
@@ -630,6 +637,7 @@ export class WorkService {
       budgetMax: dto.budgetMax,
       timelineType: dto.timelineType,
       deadlineDate: dto.deadlineDate,
+      timeZone: dto.timeZone,
       isDraft: false,
     };
 
@@ -750,6 +758,17 @@ export class WorkService {
       assignedSupervisorId = newSup?.id || project.supervisorId;
     }
 
+    // AD-9: recount the deadline's moment when the day or the time zone is sent.
+    let deadlineChange: { deadlineAt?: Date | null; clientTimeZone?: string } = {};
+    if (dto.deadlineDate !== undefined || dto.timeZone !== undefined) {
+      const clientTimeZone = resolveTimeZone(dto.timeZone ?? project.clientTimeZone);
+      const day = dto.deadlineDate ? dto.deadlineDate : project.deadlineDate;
+      deadlineChange = {
+        clientTimeZone,
+        deadlineAt: chosenDayDeadline(day, clientTimeZone)?.at ?? null,
+      };
+    }
+
     // Check if submitting
     const willSubmit = dto.submit === true || dto.isDraft === false;
     const newStatus = willSubmit ? ProjectStatus.UNDER_REVIEW : ProjectStatus.DRAFT;
@@ -772,6 +791,7 @@ export class WorkService {
           budgetFixed: dto.budgetFixed ?? project.budgetFixed,
           currency: dto.currency ?? project.currency,
           deadlineDate: dto.deadlineDate ? new Date(dto.deadlineDate) : project.deadlineDate,
+          ...deadlineChange,
           deadlineText: dto.deadlineText ?? project.deadlineText,
           status: newStatus,
           progress: willSubmit ? 5 : project.progress,
