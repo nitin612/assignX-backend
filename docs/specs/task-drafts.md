@@ -230,7 +230,7 @@ When things go wrong:
 ## Open questions
 
 - Q1. [non-blocking] Will the client app and the backend run under the same main domain in production, such as app.assignx.com and api.assignx.com? If not, Safari and some other browsers will not send the draft cookie, and visitors there will lose their draft. This spec assumes they will.
-- Q2. [non-blocking] Which virus scanning service will be used, and must it be in place before launch?
+- Q2. [non-blocking] Which virus scanning service will be used? Decided 2026-12-23: scanning and cloud storage (S3) come later, not in this version. Files stay on the server disk for now.
 
 ## Changelog
 
