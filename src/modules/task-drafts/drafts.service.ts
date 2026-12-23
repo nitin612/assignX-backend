@@ -177,14 +177,13 @@ export class DraftsService {
     if (errors.length > 0) throw invalid(errors);
 
     const data: Prisma.TaskDraftUpdateManyMutationInput = { lastChangedAt: new Date() };
-    let clearAnswers = false;
 
     if ('category' in body) {
       const next = cleanText(body.category)
         ? categoryRuleBySlug(body.category as string)!.category
         : null;
       data.category = next;
-      clearAnswers = next !== draft.category; // spec 3.7
+      if (next !== draft.category) data.answers = {}; // spec 3.7
     }
     if ('description' in body) data.description = cleanText(body.description);
     if ('extraNotes' in body) data.extraNotes = cleanText(body.extraNotes);
@@ -232,9 +231,6 @@ export class DraftsService {
           data,
         });
         if (updated.count !== 1) throw new ConflictException(DRAFT_ALREADY_SUBMITTED);
-        if (clearAnswers) {
-          await tx.$executeRaw`UPDATE task_drafts SET answers = '{}'::jsonb WHERE id = ${draft.id}::uuid`;
-        }
         // Spec 3.11: merge answers question by question, so two tabs answering different
         // questions both keep their answers.
         if (Object.keys(setAnswers).length > 0 || removeAnswers.length > 0) {
