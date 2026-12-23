@@ -218,6 +218,7 @@ model User {
   sentMessages       Message[]       @relation("MessageSender")
   moderatedMessages  Message[]       @relation("MessageModerator")
   chatReads          ChatRead[]
+  taskDrafts         TaskDraft[]
 
   @@map("users")
 }
@@ -415,11 +416,11 @@ model Project {
   referenceLinks      String[]      @default([]) @map("reference_links")
   preferredTech       String?       @map("preferred_tech")
   additionalNotes     String?       @map("additional_notes") @db.Text
-  budgetType          BudgetType    @default(RANGE) @map("budget_type")
+  budgetType          BudgetType?   @map("budget_type")
   budgetMin           Int?          @map("budget_min")
   budgetMax           Int?          @map("budget_max")
   budgetFixed         Int?          @map("budget_fixed")
-  estimatedBudget     Int           @default(75000) @map("estimated_budget")
+  estimatedBudget     Int?          @map("estimated_budget")
   paidAmount          Int           @default(0) @map("paid_amount")
   currency            String        @default("INR (₹)")
   timelineType        TimelineType  @default(DEADLINE) @map("timeline_type")
@@ -427,9 +428,19 @@ model Project {
   deadlineText        String?       @map("deadline_text")
   status              ProjectStatus @default(UNDER_REVIEW)
   progress            Int           @default(5)
-  currentPhase        String        @default("Phase 1: Architecture & Scope Definition") @map("current_phase")
-  currentMilestone    String        @default("Milestone 1: Discovery & Technical Specification") @map("current_milestone")
+  currentPhase        String?       @map("current_phase")
+  currentMilestone    String?       @map("current_milestone")
   isQuickCreated      Boolean       @default(false) @map("is_quick_created")
+
+  // --- New task form (task-drafts spec 7.7). Null for projects made through /work. ---
+  taskCategory        TaskCategory? @map("task_category")
+  categoryAnswers     Json?         @map("category_answers")
+  extraNotes          String?       @map("extra_notes") @db.Text
+  timing              TaskTiming?
+  customDate          DateTime?     @map("custom_date") @db.Date
+  termsAcceptedAt     DateTime?     @map("terms_accepted_at")
+  termsVersion        String?       @map("terms_version")
+  refundPolicyVersion String?       @map("refund_policy_version")
 
   // --- Payments contract (spec §5.1, PAY-03) ---
   urgency            ProjectUrgency      @default(STANDARD)
@@ -467,6 +478,7 @@ model Project {
   doers       ProjectDoer[]
   messages    Message[]
   chatReads   ChatRead[]
+  sourceDraft TaskDraft?
 
   @@index([clientId, status])
   @@index([status])
@@ -489,6 +501,9 @@ model ProjectAttachment {
   uploadedByRole MessageSenderRole? @map("uploaded_by_role")
   /// Private storage key (never publicly addressable). Null for legacy public uploads.
   storageKey     String?            @map("storage_key")
+  /// Task-drafts: the draft file this row was copied from on submit (null once the draft is cleaned up)
+  draftFileId    String?            @unique @map("draft_file_id") @db.Uuid
+  draftFile      TaskDraftFile?     @relation(fields: [draftFileId], references: [id], onDelete: SetNull)
   createdAt      DateTime           @default(now()) @map("created_at")
 
   @@index([messageId])
@@ -1140,4 +1155,81 @@ model OutboxEvent {
 
   @@index([status, availableAt])
   @@map("outbox_events")
+}
+
+// ============================================
+// Task drafts (docs/specs/task-drafts.md)
+// ============================================
+
+/// The 8 categories of the new task form (spec 5.1). Separate from WorkCategory, which /work uses.
+enum TaskCategory {
+  WRITING_CONTENT
+  DESIGN
+  CREATIVE_MEDIA
+  IT_SOFTWARE
+  AI_AUTOMATION
+  MARKETING
+  RESEARCH_BUSINESS
+  SOMETHING_ELSE
+}
+
+/// "When do you need it" on the new task form (spec 4.1).
+enum TaskTiming {
+  NO_FIXED_DEADLINE
+  WITHIN_24_HOURS
+  TWO_TO_THREE_DAYS
+  WITHIN_A_WEEK
+  CUSTOM_DATE
+}
+
+/// A half-filled new task form. A guest's draft is found by keyHash (SHA-256 of the
+/// browser's draft key, never the key itself); a client's by clientId.
+/// One unfinished draft per account is enforced by the partial unique index
+/// task_drafts_one_unfinished_per_client (raw SQL in the migration).
+model TaskDraft {
+  id                  String         @id @default(uuid()) @db.Uuid
+  keyHash             String?        @unique @map("key_hash")
+  clientId            String?        @map("client_id") @db.Uuid
+  client              User?          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  category            TaskCategory?
+  description         String?        @db.Text
+  answers             Json           @default("{}")
+  extraNotes          String?        @map("extra_notes") @db.Text
+  timing              TaskTiming     @default(NO_FIXED_DEADLINE)
+  customDate          DateTime?      @map("custom_date") @db.Date
+  urgency             ProjectUrgency @default(STANDARD)
+  termsAcceptedAt     DateTime?      @map("terms_accepted_at")
+  termsVersion        String?        @map("terms_version")
+  refundPolicyVersion String?        @map("refund_policy_version")
+  step                Int            @default(1)
+  submittedAt         DateTime?      @map("submitted_at")
+  submittedProjectId  String?        @unique @map("submitted_project_id") @db.Uuid
+  submittedProject    Project?       @relation(fields: [submittedProjectId], references: [id], onDelete: SetNull)
+  createdAt           DateTime       @default(now()) @map("created_at")
+  /// Set by the app on every real change (spec 8.3). Deliberately not @updatedAt.
+  lastChangedAt       DateTime       @default(now()) @map("last_changed_at")
+
+  files TaskDraftFile[]
+
+  @@index([clientId])
+  @@index([lastChangedAt])
+  @@index([submittedAt])
+  @@map("task_drafts")
+}
+
+/// A file on a draft. The bytes live in private storage under storageKey.
+model TaskDraftFile {
+  id         String    @id @default(uuid()) @db.Uuid
+  draftId    String    @map("draft_id") @db.Uuid
+  draft      TaskDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  fileName   String    @map("file_name") @db.VarChar(200)
+  fileType   String    @map("file_type")
+  sizeBytes  Int       @map("size_bytes")
+  storageKey String    @unique @map("storage_key")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  projectAttachment ProjectAttachment?
+
+  @@index([draftId])
+  @@map("task_draft_files")
 }
