@@ -5,6 +5,7 @@
  */
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
 import { getStorageToken, ThrottlerStorageService } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
@@ -206,6 +207,42 @@ d('task drafts API (AD-5, e2e)', () => {
       where: { clientId: user.id, submittedAt: null },
     });
     expect(drafts.map((x) => x.description)).toEqual(['On my phone']);
+  });
+
+  it('2.7, 3.2: one client starting drafts from 5 tabs at once gets 5 clean answers and 1 unfinished draft', async () => {
+    const { user, token } = await signIn();
+    const results = await Promise.all(
+      [0, 1, 2, 3, 4].map((i) =>
+        request(app.getHttpServer())
+          .post('/api/v1/task-drafts')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ description: `Tab ${i}` }),
+      ),
+    );
+    expect(results.map((r) => r.status)).toEqual([201, 201, 201, 201, 201]);
+    const left = await prisma.taskDraft.findMany({
+      where: { clientId: user.id, submittedAt: null },
+    });
+    expect(left).toHaveLength(1);
+    expect(results.map((r) => r.body.id)).toContain(left[0].id);
+    const { draft } = (await browser(token).get().expect(200)).body;
+    expect(draft.id).toBe(left[0].id);
+  });
+
+  it('the 4 draft APIs are documented in Swagger under "Task drafts"', () => {
+    const doc = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+    const start = doc.paths['/api/v1/task-drafts']?.post;
+    const current = doc.paths['/api/v1/task-drafts/current'];
+    expect(start?.tags).toEqual(['Task drafts']);
+    expect(Object.keys(start?.responses ?? {})).toEqual(
+      expect.arrayContaining(['201', '400', '403', '429']),
+    );
+    expect(JSON.stringify(start?.requestBody)).toContain('"category"');
+    expect(Object.keys(current ?? {}).sort()).toEqual(['delete', 'get', 'patch']);
+    expect(JSON.stringify(current?.patch?.requestBody)).toContain('"answers"');
+    expect(Object.keys(current?.patch?.responses ?? {})).toEqual(
+      expect.arrayContaining(['200', '400', '404', '409', '500']),
+    );
   });
 
   it('AC4 (3.3): returns every saved answer, the files, the step and the last change time', async () => {

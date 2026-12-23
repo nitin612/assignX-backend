@@ -102,22 +102,37 @@ export class DraftsService {
     if (errors.length > 0) throw invalid(errors);
 
     const previous = await this.identity.findCurrent(ctx);
+    const clientId = ctx.user?.sub ?? null;
     const newKey = this.newKey();
     let created: TaskDraft;
+    let replaced: string[];
     try {
-      created = await this.prisma.$transaction(async (tx) => {
-        if (previous) {
-          await tx.taskDraft.deleteMany({ where: { id: previous.id, submittedAt: null } });
+      ({ created, replaced } = await this.prisma.$transaction(async (tx) => {
+        const ids = previous ? [previous.id] : [];
+        if (clientId) {
+          // One unfinished draft per client (spec 2.7, enforced by a unique index). When the
+          // same client starts drafts from two tabs at the same moment, take turns: each new
+          // draft replaces the one before it (3.2) instead of failing with a 500.
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${clientId}, 0))::text`;
+          const unfinished = await tx.taskDraft.findMany({
+            where: { clientId, submittedAt: null },
+            select: { id: true },
+          });
+          for (const { id } of unfinished) if (!ids.includes(id)) ids.push(id);
         }
-        return tx.taskDraft.create({
+        if (ids.length > 0) {
+          await tx.taskDraft.deleteMany({ where: { id: { in: ids }, submittedAt: null } });
+        }
+        const draft = await tx.taskDraft.create({
           data: {
             keyHash: newKey.keyHash,
-            clientId: ctx.user?.sub ?? null,
+            clientId,
             description,
             category: hasCategory ? categoryRuleBySlug(body.category as string)!.category : null,
           },
         });
-      });
+        return { created: draft, replaced: ids };
+      }));
     } catch (error) {
       logDraftAction(this.logger, { draftId: null, action: 'create', ok: false });
       throw this.saveFailed(error);
@@ -125,9 +140,9 @@ export class DraftsService {
 
     this.identity.refreshKey(res, newKey.key);
     logDraftAction(this.logger, { draftId: created.id, action: 'create', ok: true });
-    if (previous) {
-      logDraftAction(this.logger, { draftId: previous.id, action: 'replace', ok: true });
-      await this.removeFiles(previous.id);
+    for (const id of replaced) {
+      logDraftAction(this.logger, { draftId: id, action: 'replace', ok: true });
+      await this.removeFiles(id);
     }
     return toDraftResponse(created, [], !!ctx.user);
   }
