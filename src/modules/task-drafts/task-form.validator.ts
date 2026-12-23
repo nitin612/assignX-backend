@@ -4,6 +4,7 @@ import {
   AGREEMENT_VERSION_MAX_LENGTH,
   CategoryRule,
   DESCRIPTION_MAX_LENGTH,
+  DESCRIPTION_MIN_LENGTH,
   DRAFT_CHANGE_FIELDS,
   EXTRA_NOTES_MAX_LENGTH,
   LINK_MAX_LENGTH,
@@ -346,7 +347,7 @@ export function checkForSubmit(draft: DraftValues, now: Date = new Date()): Fiel
   }
 
   const description = draft.description ?? '';
-  const minLength = rule?.descriptionMinLength ?? 30;
+  const minLength = rule?.descriptionMinLength ?? DESCRIPTION_MIN_LENGTH;
   if (trimmedLength(description) === 0) {
     errors.push({ field: 'description', reason: 'is required' });
   } else {
