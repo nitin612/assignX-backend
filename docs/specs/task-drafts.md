@@ -2,12 +2,12 @@
 
 Status: Approved
 Owner (PM): jaspreet
-Last updated: 2026-12-22
+Last updated: 2026-12-23
 Requirement source: jaspreet's messages of 2026-12-22, PRD v1.0 sections 8.1 to 8.8 and 18.2, and the new task form in the client app (main at 76ab2bc)
 
 ## Summary
 
-A visitor can fill in the new task form without an account, and the backend saves their answers and files as a draft. If they leave before finishing and come back in the same browser within 30 days, they continue where they stopped. On the last steps they give their contact details and confirm their email with a code, which creates their account, and the draft becomes their task. Signed-in clients use the same drafts and skip the account steps.
+A visitor can fill in the new task form without an account, and the backend saves their answers and files as a draft. If they leave before finishing and come back in the same browser within 7 days, they continue where they stopped. On the last steps they give their contact details and confirm their email with a code, which creates their account, and the draft becomes their task. Signed-in clients use the same drafts and skip the account steps.
 
 ## 1. Users and permissions
 
@@ -21,7 +21,7 @@ A visitor can fill in the new task form without an account, and the backend save
 
 2.1 When a visitor starts a draft, their browser receives a secret draft key in a cookie. The key is at least 32 random bytes, and page scripts cannot read it.
 2.2 A visitor's draft opens only in the browser that holds its key. A name, email, phone number or network address never opens a draft.
-2.3 The key stays in the browser for 30 days after the last change to the draft. Closing the tab or the browser does not remove it.
+2.3 The key stays in the browser for 7 days after the last change to the draft. Closing the tab or the browser does not remove it.
 2.4 The backend stores the key only in a form that cannot be turned back into the key.
 2.5 When a signed-in client opens, changes or submits the draft held by their browser, the draft becomes linked to their account.
 2.6 A draft linked to an account opens only for that signed-in client, on any device. The browser key alone no longer opens it.
@@ -191,10 +191,10 @@ When things go wrong:
 ## 8. Data
 
 8.1 A draft stores the fields in 4.1, the step, its files, when it was started and last changed, and the account it is linked to, if any.
-8.2 A draft that was not submitted is deleted with its files 30 days after its last change. The clean-up runs at least once a day.
+8.2 A draft that was not submitted is deleted with its files 7 days after its last change. The clean-up runs at least once a day.
 8.3 Saving a field, or adding or removing a file, counts as a change. Opening the draft does not.
-8.4 After submission, the answers and files belong to the task. The draft record is kept for 30 days only so that a repeated submission finds its task, and is then deleted.
-8.5 When a client account is deleted, its unfinished draft and files are deleted too.
+8.4 After submission, the answers and files belong to the task. The draft record is kept for 7 days only so that a repeated submission finds its task, and is then deleted.
+8.5 When a client account is marked as deleted, the next daily clean-up deletes its unfinished draft and files. (Accounts are not removed from the database today, because the audit history cannot be changed.)
 8.6 These are never written to the logs: the draft key, the description, the answers, the notes, file names and file contents.
 8.7 Logs record the draft's id, the action, the time and whether it worked.
 
@@ -214,7 +214,7 @@ When things go wrong:
 - A8. The hourly limits are 20 new drafts and 60 uploads per network address. (affects 3.14, 6.13)
 - A9. The deadline is counted in India time. (affects 7.9)
 - A10. Files are not scanned for viruses in this version, because no scanning service is set up. The PRD requires it. Until then, files are only downloaded, never opened. (affects 6.7, 6.10)
-- A11. Submitted draft records are kept for 30 days. (affects 8.4)
+- A11. Submitted draft records are kept for 7 days. (affects 8.4)
 
 ## Out of scope
 
