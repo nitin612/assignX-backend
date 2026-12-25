@@ -3,6 +3,7 @@ import { PrismaModule } from '../../database/prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { ChatModule } from '../chat/chat.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ProjectsModule } from '../projects/projects.module';
 import { DraftAccessGuard } from './draft-access.guard';
 import { DraftCleanupService } from './draft-cleanup.service';
 import { DraftFilesController } from './draft-files.controller';
@@ -20,7 +21,7 @@ import { TaskSubmissionService } from './task-submission.service';
  * clean-up), so they do not need to edit this file.
  */
 @Module({
-  imports: [PrismaModule, AuthModule, ChatModule, NotificationsModule],
+  imports: [PrismaModule, AuthModule, ChatModule, NotificationsModule, ProjectsModule],
   controllers: [DraftsController, DraftFilesController, TaskSubmissionController],
   providers: [
     DraftAccessGuard,

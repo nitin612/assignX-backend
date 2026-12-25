@@ -680,12 +680,26 @@ d('submit a task draft (AD-7, e2e)', () => {
     expect(file.headers['cache-control']).toBe('private, no-store');
     expect(Buffer.from(file.body).equals(PDF)).toBe(true);
 
-    // Staff who can open the task today can get a link too.
-    for (const role of [Role.SUPPORT, Role.SUPERVISOR, Role.ADMIN, Role.FOUNDER]) {
+    // Staff who can open the task can get a link too (work spec 1.4).
+    for (const role of [Role.SUPPORT, Role.QQD, Role.ADMIN, Role.FOUNDER]) {
       await linkFor(await signToken(await makeUser(role))).expect(200);
     }
-    // Another client and a doer can't: the same 404 as a task that doesn't exist.
-    for (const role of [Role.CLIENT, Role.DOER]) {
+    // Only the supervisor assigned to the task (work spec 1.5, AD-13).
+    const assigned = await makeUser(Role.SUPERVISOR);
+    await prisma.project.update({
+      where: { id: task.id },
+      data: {
+        supervisor: {
+          create: { userId: assigned.id, name: 'S', role: 'Lead', specialization: 'Writing' },
+        },
+      },
+    });
+    await linkFor(await signToken(assigned)).expect(200);
+    // A doer is refused on every task (work spec 1.7).
+    const doer = await linkFor(await signToken(await makeUser(Role.DOER))).expect(403);
+    expect(doer.body.message).toBe('access denied');
+    // Another client and any other supervisor: the same 404 as a task that doesn't exist.
+    for (const role of [Role.CLIENT, Role.SUPERVISOR]) {
       const res = await linkFor(await signToken(await makeUser(role))).expect(404);
       expect(res.body.message).toBe('task not found');
     }

@@ -1,4 +1,8 @@
-import { NotFoundException, InternalServerErrorException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  NotFoundException,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import {
@@ -10,6 +14,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { ChatLifecycleService } from '../chat/chat-lifecycle.service';
+import { ProjectAccessService } from '../projects/project-access.service';
 import { DraftIdentityService } from './draft-identity.service';
 import { DraftStorageService } from './draft-storage.service';
 import {
@@ -301,6 +306,8 @@ describe('TaskSubmissionService failures', () => {
     transaction?: jest.Mock;
     notification?: jest.Mock;
     chat?: jest.Mock;
+    openTask?: jest.Mock;
+    file?: { id: string } | null;
   }) {
     const task = {
       id: taskId,
@@ -324,6 +331,7 @@ describe('TaskSubmissionService failures', () => {
     const prisma = {
       $transaction: overrides.transaction ?? jest.fn().mockResolvedValue({ created: true, taskId }),
       project: { findUniqueOrThrow: jest.fn().mockResolvedValue(task) },
+      projectAttachment: { findFirst: jest.fn().mockResolvedValue(overrides.file ?? null) },
       notification: { create: overrides.notification ?? jest.fn().mockResolvedValue({}) },
     };
     const identity = {
@@ -337,6 +345,7 @@ describe('TaskSubmissionService failures', () => {
       {} as DraftStorageService,
       chat as unknown as ChatLifecycleService,
       new JwtService(),
+      { openTask: overrides.openTask } as unknown as ProjectAccessService,
       config,
     );
     return { service, prisma, identity, chat };
@@ -377,6 +386,25 @@ describe('TaskSubmissionService failures', () => {
     expect(result.created).toBe(false);
     expect(notification).not.toHaveBeenCalled();
     expect(chat).not.toHaveBeenCalled();
+  });
+
+  it('AD-13 AC13: who gets a file link is decided by ProjectAccessService.openTask', async () => {
+    const fileId = '55555555-5555-4555-8555-555555555555';
+    for (const refusal of [new NotFoundException('task not found'), new ForbiddenException()]) {
+      const openTask = jest.fn().mockRejectedValue(refusal);
+      const { service, prisma } = build({ openTask, file: { id: fileId } });
+      await expect(service.createFileLink(user, taskId, fileId)).rejects.toBe(refusal);
+      expect(openTask).toHaveBeenCalledWith(user, taskId);
+      expect(prisma.projectAttachment.findFirst).not.toHaveBeenCalled();
+    }
+    const openTask = jest.fn().mockResolvedValue({ id: taskId });
+    const { service, prisma } = build({ openTask, file: { id: fileId } });
+    const link = await service.createFileLink(user, taskId, fileId);
+    expect(link.url).toMatch(/^\/api\/v1\/tasks\/files\/download\?token=/);
+    expect(prisma.projectAttachment.findFirst.mock.calls[0][0].where).toMatchObject({
+      id: fileId,
+      projectId: taskId,
+    });
   });
 
   it('AC15 (7.13): a wrong, other-purpose or garbage link token gives "file not found"', async () => {
