@@ -43,12 +43,13 @@ export const DRAFT_FILE_TYPES: Readonly<Record<string, string>> = {
   yml: 'application/yaml',
 };
 
-/** Text starts that mean a web page or a script (checked after spaces and a BOM). */
+/** Text starts that mean a web page or a script (see startOfText). */
 const PAGE_OR_SCRIPT_STARTS = [
   '<!doctype',
   '<html',
   '<head',
   '<body',
+  '<meta',
   '<script',
   '<iframe',
   '<?php',
@@ -95,24 +96,40 @@ export function cleanFileName(rawName: string): string {
   return `${base.slice(0, MAX_FILE_NAME_LENGTH - ext.length - 1).join('')}.${ext}`;
 }
 
+/** Enough to see past a comment at the top of a page. */
+const HEAD_BYTES = 4096;
+
+/**
+ * The first real text of a file, in lower case: without a BOM, spaces, comments or an XML
+ * declaration, any of which can stand before a web page. Dropping the zero bytes also makes
+ * UTF-16 text readable here.
+ */
+function startOfText(head: Buffer): string {
+  return head
+    .toString('latin1')
+    .replace(/^(?:\xef\xbb\xbf|\xff\xfe|\xfe\xff)/, '')
+    .replaceAll('\0', '')
+    .replace(/^(?:\s+|<!--[^]*?-->|<\?xml[^>]*>)+/i, '')
+    .toLowerCase();
+}
+
 export type FileTypeCheck =
   { ok: true; extension: string; contentType: string } | { ok: false; reason: string };
 
 /** Spec 6.3 and 6.10. */
 export function checkFileType(fileName: string, content: Buffer): FileTypeCheck {
   const extension = extensionOf(fileName);
-  const contentType = DRAFT_FILE_TYPES[extension];
+  // Own names only: "constructor" is not a file type.
+  const contentType = Object.prototype.hasOwnProperty.call(DRAFT_FILE_TYPES, extension)
+    ? DRAFT_FILE_TYPES[extension]
+    : undefined;
   if (!contentType || content.length === 0) return { ok: false, reason: NOT_SUPPORTED };
 
-  const head = content.subarray(0, 512);
+  const head = content.subarray(0, HEAD_BYTES);
   if (PROGRAM_STARTS.some((sig) => head.subarray(0, sig.length).equals(sig))) {
     return { ok: false, reason: NOT_SUPPORTED };
   }
-  const text = head
-    .toString('utf8')
-    .replace(/^\uFEFF/, '')
-    .trimStart()
-    .toLowerCase();
+  const text = startOfText(head);
   if (PAGE_OR_SCRIPT_STARTS.some((start) => text.startsWith(start))) {
     // An SVG may begin with its own doctype; it is still only ever downloaded (spec 6.7).
     if (!(extension === 'svg' && text.startsWith('<!doctype svg'))) {

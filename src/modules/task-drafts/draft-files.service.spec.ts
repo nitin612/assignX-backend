@@ -79,6 +79,32 @@ describe('draft file types (AD-6)', () => {
     }
   });
 
+  it.each([
+    ['a comment', Buffer.from('<!-- x --> <!-- y -->\n<!doctype html>')],
+    ['an XML declaration', Buffer.from('<?xml version="1.0"?>\n<html>')],
+    ['a long comment', Buffer.from(`<!--${'x'.repeat(2000)}--><script>`)],
+    ['nothing, with a meta tag first', Buffer.from('<meta charset=utf-8><script>')],
+    ['a UTF-16 mark', Buffer.from('\ufeff<html>', 'utf16le')],
+  ])('refuses a web page that starts with %s (AD-13, work spec 4.9)', (_name, content) => {
+    for (const name of ['brief.txt', 'brief.pdf', 'brief.png']) {
+      expect(checkFileType(name, content)).toEqual({ ok: false, reason: NOT_SUPPORTED });
+    }
+  });
+
+  it('still accepts comments, UTF-16 text and SVG with an XML declaration (AD-13)', () => {
+    expect(checkFileType('a.md', Buffer.from('<!-- note --># Brief')).ok).toBe(true);
+    expect(checkFileType('a.txt', Buffer.from('\ufeffMy brief', 'utf16le')).ok).toBe(true);
+    const svg = '<?xml version="1.0"?><!-- x --><!DOCTYPE svg PUBLIC "x"><svg></svg>';
+    expect(checkFileType('a.svg', Buffer.from(svg)).ok).toBe(true);
+  });
+
+  it.each(['a.constructor', 'a.__proto__', 'a.toString'])(
+    '%s is not a file type (AD-13)',
+    (name) => {
+      expect(checkFileType(name, Buffer.from('x'))).toEqual({ ok: false, reason: NOT_SUPPORTED });
+    },
+  );
+
   it('AC10 (6.10): refuses Windows, Linux and macOS programs renamed to an accepted type', () => {
     for (const bytes of [
       Buffer.from('MZ\x90\x00'),

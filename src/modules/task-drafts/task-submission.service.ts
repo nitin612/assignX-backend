@@ -13,7 +13,6 @@ import {
   MessageSenderRole,
   Prisma,
   ProjectStatus,
-  Role,
   TaskCategory,
   TaskDraft,
   TimelineType,
@@ -25,6 +24,7 @@ import type { Readable } from 'stream';
 import { PrismaService } from '../../database/prisma/prisma.service';
 import { JwtPayload } from '../auth/decorators/current-user.decorator';
 import { ChatLifecycleService } from '../chat/chat-lifecycle.service';
+import { ProjectAccessService } from '../projects/project-access.service';
 import { DraftRequestContext } from './draft-context.decorator';
 import { DraftIdentityService } from './draft-identity.service';
 import { logDraftAction } from './draft-log';
@@ -39,7 +39,6 @@ import { checkForSubmit } from './task-form.validator';
 
 export const DRAFT_NOT_FOUND = 'draft not found';
 export const FILE_NOT_FOUND = 'file not found';
-export const TASK_NOT_FOUND = 'task not found';
 export const SUBMIT_FAILED = 'could not submit the task, please try again';
 /** Spec 7.16: a repeat of a submit that already worked returns the same task. */
 export const REPEAT_WINDOW_MS = 10 * 60 * 1000;
@@ -48,9 +47,6 @@ export const TASK_FILE_LINK_SECONDS = 15 * 60;
 const TOKEN_PURPOSE = 'task-file';
 const DRAFT_FILE_PREFIX = 'task-drafts/';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/** Same rule as GET /work/requests/:id: the owner, or these staff roles. */
-const STAFF_ROLES: readonly string[] = [Role.ADMIN, Role.SUPERVISOR, Role.FOUNDER, Role.SUPPORT];
 
 /** The old WorkCategory column is still required, so old screens keep working (ticket AD-7). */
 export const WORK_CATEGORY_FOR: Record<TaskCategory, WorkCategory> = {
@@ -205,6 +201,7 @@ export class TaskSubmissionService {
     private readonly storage: DraftStorageService,
     private readonly chatLifecycle: ChatLifecycleService,
     private readonly jwt: JwtService,
+    private readonly access: ProjectAccessService,
     config: ConfigService,
   ) {
     // Its own key: a task file link is never a sign-in token or a draft file link.
@@ -307,21 +304,13 @@ export class TaskSubmissionService {
     taskId: string,
     fileId: string,
   ): Promise<{ url: string; expiresAt: string }> {
-    if (!UUID.test(taskId)) throw new NotFoundException(TASK_NOT_FOUND);
-    const [task, account] = await Promise.all([
-      this.prisma.project.findUnique({ where: { id: taskId }, select: { clientId: true } }),
-      // The role is read from the account, as GET /work/requests/:id does, not from the token.
-      this.prisma.user.findUnique({ where: { id: user.sub }, select: { role: true } }),
-    ]);
-    // Not the owner and not staff: the same 404 as a task that doesn't exist.
-    if (!task || !account || (task.clientId !== user.sub && !STAFF_ROLES.includes(account.role))) {
-      throw new NotFoundException(TASK_NOT_FOUND);
-    }
+    // The same access rule as GET /projects/:id/files/:fileId (work spec 1.2 to 1.7).
+    const task = await this.access.openTask(user, taskId);
     if (!UUID.test(fileId)) throw new NotFoundException(FILE_NOT_FOUND);
     const file = await this.prisma.projectAttachment.findFirst({
       where: {
         id: fileId,
-        projectId: taskId,
+        projectId: task.id,
         kind: AttachmentKind.BRIEF,
         storageKey: { startsWith: DRAFT_FILE_PREFIX },
       },
