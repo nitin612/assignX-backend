@@ -48,6 +48,12 @@ async function bootstrap() {
   // Socket.IO (chat real-time transport) with the same CORS origins
   app.useWebSocketAdapter(new SocketIoAdapter(app, corsOrigins));
 
+  // AD-19: the public uploads folder is switched off, because anyone with a link could open a
+  // client's file. Needs `import * as path from 'path';` if it is ever switched on again.
+  // app.useStaticAssets(path.join(process.cwd(), 'uploads'), {
+  //   prefix: '/uploads/',
+  // });
+
   // Global validation pipe
   app.useGlobalPipes(
     new ValidationPipe({

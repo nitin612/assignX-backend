@@ -2,9 +2,8 @@ import { TaskTiming } from '@prisma/client';
 
 /**
  * Spec 7.9, 7.21 and 7.22 (AD-9): the deadline is an exact moment, worked out in the
- * client's own time zone, as their browser reports it. Submitting a
- * draft, creating a task and editing one all use these functions, so a deadline means the same
- * everywhere.
+ * client's own time zone, as their browser reports it. Both the task form (submit) and the
+ * old /work create use these functions, so a task's deadline means the same everywhere.
  * Only Node's built-in Intl time zone data is used.
  */
 export const DEFAULT_TIME_ZONE = 'Asia/Kolkata';
@@ -93,14 +92,22 @@ export function dayAsDate(day: LocalDay): Date {
   return new Date(Date.UTC(day.year, day.month - 1, day.day));
 }
 
-/** The day of a DATE column value, or null when there is none. */
-export function dayOf(value: Date | null): LocalDay | null {
-  if (!value || isNaN(value.getTime())) return null;
-  return {
-    year: value.getUTCFullYear(),
-    month: value.getUTCMonth() + 1,
-    day: value.getUTCDate(),
-  };
+/** The day of a DATE column value or a "YYYY-MM-DD..." text, or null. */
+export function dayOf(value: Date | string | null | undefined): LocalDay | null {
+  if (value instanceof Date) {
+    if (isNaN(value.getTime())) return null;
+    return {
+      year: value.getUTCFullYear(),
+      month: value.getUTCMonth() + 1,
+      day: value.getUTCDate(),
+    };
+  }
+  if (typeof value !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value.trim());
+  if (!m) return null;
+  const day = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
+  const check = addDays(day, 0);
+  return check.year === day.year && check.month === day.month && check.day === day.day ? day : null;
 }
 
 /**
@@ -143,4 +150,16 @@ export function taskDeadline(
   if (days === undefined) return null; // No fixed deadline
   const day = addDays(localDay(now, timeZone), days);
   return { at: endOfLocalDay(day, timeZone), date: dayAsDate(day) };
+}
+
+/**
+ * The old /work create: the client picks the deadline's day themselves (`deadlineDate`). The
+ * deadline is the end of that day in the client's time zone, or none when no day was sent.
+ */
+export function chosenDayDeadline(
+  deadlineDate: Date | string | null | undefined,
+  timeZone: string,
+): Deadline | null {
+  const day = dayOf(deadlineDate);
+  return day ? { at: endOfLocalDay(day, timeZone), date: dayAsDate(day) } : null;
 }

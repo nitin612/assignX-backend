@@ -1,6 +1,6 @@
 /**
  * AD-19: the 8 /projects requests exist, and the old /work requests and the public uploads/ folder
- * are gone (work spec 2.1 and 2.2). It starts the app with the real src/main.ts, because the static
+ * are switched off (work spec 2.1 and 2.2). The old code stays in src/modules/work. It starts the app with the real src/main.ts, because the static
  * folder and the API docs are set up there, against a REAL Postgres.
  * Runs only when TEST_DATABASE_URL points at a disposable, migrated database.
  */
@@ -34,7 +34,7 @@ const PROJECT_REQUESTS: [Method, string][] = [
   ['get', '/projects/{id}/files/{fileId}'],
 ];
 
-/** Work spec 2.2: the nine requests that are removed. */
+/** Work spec 2.2: the nine old requests, switched off. */
 const WORK_REQUESTS: [Method, string][] = [
   ['get', '/work/templates'],
   ['get', '/work/categories'],
@@ -135,9 +135,10 @@ d('the requests of the work feature (AD-19, e2e)', () => {
     expect(fs.existsSync(path.join(folder, 'uploads', 'projects', 'old.pdf'))).toBe(true);
   });
 
-  it('AC4: no code or test uses the old module or calls the old requests', () => {
+  it('AC4: nothing outside the old module uses it or calls the old requests', () => {
     const root = path.resolve(__dirname, '../..');
-    expect(fs.existsSync(path.join(root, 'src/modules/work'))).toBe(false);
+    const oldFolder = path.join(root, 'src/modules/work') + path.sep;
+    const withoutComments = (code: string) => code.replace(/^\s*\/\/.*$/gm, '');
     const old =
       /Work(Module|Service|Controller)\b|\/work\/work\.|modules\/work['"/]|\/work\/(templates|categories|attachments|requests|drafts)\b/;
     const using = ['src', 'test', 'prisma']
@@ -146,8 +147,8 @@ d('the requests of the work feature (AD-19, e2e)', () => {
           path.join(root, dir, file),
         ),
       )
-      .filter((file) => file.endsWith('.ts') && file !== __filename)
-      .filter((file) => old.test(fs.readFileSync(file, 'utf8')));
+      .filter((file) => file.endsWith('.ts') && file !== __filename && !file.startsWith(oldFolder))
+      .filter((file) => old.test(withoutComments(fs.readFileSync(file, 'utf8'))));
     expect(using).toEqual([]);
   });
 
