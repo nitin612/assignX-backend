@@ -212,13 +212,15 @@ model User {
   auditLogs          AuditLog[]
   notifications      Notification[]
   supportTickets     SupportTicket[]
-  projects           Project[]       @relation("ClientProjects")
+  projects           Project[]        @relation("ClientProjects")
   supervisorProfiles Supervisor[]
   projectAssignments ProjectDoer[]
-  sentMessages       Message[]       @relation("MessageSender")
-  moderatedMessages  Message[]       @relation("MessageModerator")
+  sentMessages       Message[]        @relation("MessageSender")
+  moderatedMessages  Message[]        @relation("MessageModerator")
   chatReads          ChatRead[]
   taskDrafts         TaskDraft[]
+  taskUploads        TaskUpload[]
+  taskRequestKeys    TaskRequestKey[]
 
   @@map("users")
 }
@@ -449,6 +451,8 @@ model Project {
   // --- Payments contract (spec §5.1, PAY-03) ---
   urgency            ProjectUrgency      @default(STANDARD)
   cancellationReason CancellationReason? @map("cancellation_reason")
+  /// The client's own words when cancelling (work spec 8.2). Never logged.
+  cancelReason       String?             @map("cancel_reason") @db.VarChar(500)
 
   // Quote (QQD / Projects own). Minor units + currency; INR paise snapshot for margin maths.
   quoteAmountMinor    Int?          @map("quote_amount_minor")
@@ -483,8 +487,10 @@ model Project {
   messages    Message[]
   chatReads   ChatRead[]
   sourceDraft TaskDraft?
+  requestKeys TaskRequestKey[]
 
   @@index([clientId, status])
+  @@index([clientId, updatedAt])
   @@index([status])
   @@map("projects")
 }
@@ -1236,4 +1242,40 @@ model TaskDraftFile {
 
   @@index([draftId])
   @@map("task_draft_files")
+}
+
+// ============================================
+// Work (docs/specs/work.md)
+// ============================================
+
+/// A file a client uploaded for a task, before and after it is added to one.
+/// The bytes live in private storage under storageKey.
+model TaskUpload {
+  id         String    @id @default(uuid()) @db.Uuid
+  clientId   String    @map("client_id") @db.Uuid
+  client     User      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  fileName   String    @map("file_name") @db.VarChar(200)
+  fileType   String    @map("file_type")
+  sizeBytes  Int       @map("size_bytes")
+  storageKey String    @unique @map("storage_key")
+  /// Null until the file is added to a task. Unused files are cleaned up (spec 4.8).
+  attachedAt DateTime? @map("attached_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([clientId, createdAt])
+  @@index([attachedAt, createdAt])
+  @@map("task_uploads")
+}
+
+/// Which task a client's request key (Idempotency-Key) created (spec 3.13).
+model TaskRequestKey {
+  clientId   String   @map("client_id") @db.Uuid
+  client     User     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  requestKey String   @map("request_key") @db.VarChar(200)
+  projectId  String   @map("project_id") @db.Uuid
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([clientId, requestKey])
+  @@map("task_request_keys")
 }
