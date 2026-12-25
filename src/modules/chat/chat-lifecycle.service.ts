@@ -20,8 +20,8 @@ export interface ProjectUpdatedEvent {
  * The one entry point lifecycle modules call when a project changes (CH-002, PRD §13.3).
  * It posts the client-thread system line and tells every open chat to refresh its state.
  *
- * Call sites today: task submission (WorkService). Quote, payment, assignment, revision,
- * delivery, approval, flag and cancel call `onProjectEvent` when those modules exist.
+ * Call sites today: task create, submit and cancel. Quote, payment, assignment, revision,
+ * delivery, approval and flag call `onProjectEvent` when those modules exist.
  * Supervisor assignment and doer reassignment never post a line (§13.3 RULE): they call
  * `notifyProjectChanged` only.
  */

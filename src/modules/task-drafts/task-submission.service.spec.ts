@@ -21,7 +21,6 @@ import {
   DEFAULT_TIME_ZONE,
   Deadline,
   addDays,
-  chosenDayDeadline,
   dayOf,
   endOfLocalDay,
   localDay,
@@ -186,16 +185,14 @@ describe("task deadline in the client's time zone (AD-9, spec 7.9, 7.21, 7.22)",
     expect(DEFAULT_TIME_ZONE).toBe('Asia/Kolkata');
   });
 
-  it('AC8: /work: the day the client picked ends 23:59:59 in their zone; no day means no deadline', () => {
-    expect(chosenDayDeadline('2026-12-26', NY)!.at.toISOString()).toBe('2026-12-27T04:59:59.000Z');
-    expect(chosenDayDeadline('2026-12-26T00:00:00.000Z', NY)!.at.toISOString()).toBe(
-      '2026-12-27T04:59:59.000Z',
-    );
-    expect(
-      chosenDayDeadline(new Date('2026-12-26T00:00:00Z'), 'Asia/Kolkata')!.at.toISOString(),
-    ).toBe('2026-12-26T18:29:59.000Z');
-    for (const none of [undefined, null, '', 'next week', '2027-02-30']) {
-      expect(chosenDayDeadline(none, NY)).toBeNull();
+  it('AC8: the day the client picked ends 23:59:59 in their zone; no real day means no deadline', () => {
+    const custom = (date: Date | null, zone: string) =>
+      taskDeadline(TaskTiming.CUSTOM_DATE, date, zone);
+    const picked = new Date('2026-12-26T00:00:00.000Z');
+    expect(custom(picked, NY)!.at.toISOString()).toBe('2026-12-27T04:59:59.000Z');
+    expect(custom(picked, 'Asia/Kolkata')!.at.toISOString()).toBe('2026-12-26T18:29:59.000Z');
+    for (const none of [null, new Date('next week')]) {
+      expect(custom(none, NY)).toBeNull();
     }
   });
 
@@ -205,7 +202,8 @@ describe("task deadline in the client's time zone (AD-9, spec 7.9, 7.21, 7.22)",
       month: 2,
       day: 29,
     });
-    expect(dayOf('2027-02-30')).toBeNull();
+    expect(dayOf(new Date('2028-02-29T00:00:00.000Z'))).toEqual({ year: 2028, month: 2, day: 29 });
+    expect(dayOf(null)).toBeNull();
     expect(localDay(new Date('2026-12-24T04:30:00Z'), NY)).toEqual({
       year: 2026,
       month: 12,

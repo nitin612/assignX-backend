@@ -5,7 +5,6 @@ import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
-import * as path from 'path';
 import { AppModule } from './app.module';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
@@ -48,11 +47,6 @@ async function bootstrap() {
 
   // Socket.IO (chat real-time transport) with the same CORS origins
   app.useWebSocketAdapter(new SocketIoAdapter(app, corsOrigins));
-
-  // Serve static files from uploads folder
-  app.useStaticAssets(path.join(process.cwd(), 'uploads'), {
-    prefix: '/uploads/',
-  });
 
   // Global validation pipe
   app.useGlobalPipes(

@@ -13,7 +13,7 @@ export const RATE_LIMIT_WINDOW_MS = 60_000;
 /** PRD §13.4: the model receives the last five messages for context */
 export const SCREENING_CONTEXT_MESSAGES = 5;
 
-/** Same size ceiling as submission attachments (WorkModule multer limit) */
+/** At most 50 MB for each chat attachment. */
 export const CHAT_ATTACHMENT_MAX_BYTES = 50 * 1024 * 1024;
 
 /**
