@@ -46,10 +46,16 @@ export class JwtAuthGuard implements CanActivate {
           role: true,
           fullName: true,
           status: true,
+          deletedAt: true,
         },
       });
 
-      if (!user || user.status === UserStatus.SUSPENDED || user.status === UserStatus.REMOVED) {
+      if (
+        !user ||
+        user.deletedAt ||
+        user.status === UserStatus.SUSPENDED ||
+        user.status === UserStatus.REMOVED
+      ) {
         throw new UnauthorizedException('Account is not active or has been suspended');
       }
 

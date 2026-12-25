@@ -94,9 +94,9 @@ d('daily draft clean-up (AD-8, e2e)', () => {
   }
 
   /** A signed-in client with a complete draft and one file. */
-  async function clientDraft(over: { deletedAt?: Date } = {}) {
+  async function clientDraft() {
     const user = await prisma.user.create({
-      data: { email: `ad8-${unique()}@test.dev`, role: Role.CLIENT, ...over },
+      data: { email: `ad8-${unique()}@test.dev`, role: Role.CLIENT },
     });
     const auth = `Bearer ${await app
       .get(JwtService)
@@ -208,7 +208,9 @@ d('daily draft clean-up (AD-8, e2e)', () => {
   });
 
   it('AC3 (8.5): a deleted account loses its unfinished draft and files on the next run, at any age', async () => {
-    const gone = await clientDraft({ deletedAt: new Date() });
+    // Marked as deleted only now: a deleted account cannot use the API any more.
+    const gone = await clientDraft();
+    await prisma.user.update({ where: { id: gone.user.id }, data: { deletedAt: new Date() } });
     const active = await clientDraft();
 
     const result = await cleanup.runOnce();

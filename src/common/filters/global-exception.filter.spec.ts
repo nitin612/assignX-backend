@@ -1,4 +1,4 @@
-import { ArgumentsHost, HttpException, HttpStatus } from '@nestjs/common';
+import { ArgumentsHost, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import { GlobalExceptionFilter } from './global-exception.filter';
 
 describe('GlobalExceptionFilter', () => {
@@ -128,6 +128,17 @@ describe('GlobalExceptionFilter', () => {
     const jsonArg = mockResponse.json.mock.calls[0][0];
     expect(jsonArg).toMatchObject({ statusCode: 400, message: 'Some fields are not valid' });
     expect(jsonArg.errors).toEqual([{ field: 'description', reason: 'must be text' }]);
+  });
+
+  it('hides the search text in the logged path of an unexpected error (AD-12, spec 9.4)', () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    mockRequest.url = '/api/v1/projects?q=bakery&page=2';
+
+    filter.catch(new Error('boom'), mockHost);
+
+    expect(error.mock.calls[0][0]).toMatchObject({ path: '/api/v1/projects?q=***&page=2' });
+    expect(JSON.stringify(error.mock.calls)).not.toContain('bakery');
+    error.mockRestore();
   });
 
   it('adds no errors key when the exception has none', () => {

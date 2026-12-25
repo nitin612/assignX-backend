@@ -15,6 +15,7 @@ import { WorkModule } from './modules/work/work.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { DoerModule } from './modules/doer/doer.module';
 import { TaskDraftsModule } from './modules/task-drafts/task-drafts.module';
+import { ProjectsModule } from './modules/projects/projects.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { TaskDraftsModule } from './modules/task-drafts/task-drafts.module';
     ChatModule,
     DoerModule,
     TaskDraftsModule,
+    ProjectsModule,
   ],
   controllers: [],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

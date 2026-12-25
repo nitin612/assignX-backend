@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
+import { redactUrl } from '../interceptors/logging.interceptor';
 import { redactSensitive } from '../utils/redact.util';
 
 interface ErrorResponse {
@@ -77,7 +78,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         {
           message: 'Unexpected server error',
           statusCode: errorResponse.statusCode,
-          path: errorResponse.path,
+          path: redactUrl(errorResponse.path),
           requestId,
           error: exception instanceof Error ? redactSensitive(exception.message) : 'Unknown error',
         },
