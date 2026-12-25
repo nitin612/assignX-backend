@@ -72,6 +72,21 @@ describe('JwtAuthGuard', () => {
     expect(result).toBe(true);
   });
 
+  it('refuses an account that is marked deleted, whatever its status (AD-12, work spec 1.8)', async () => {
+    reflector.getAllAndOverride.mockReturnValue(false);
+    jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1' });
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-1',
+      email: 'user@example.com',
+      role: Role.CLIENT,
+      status: UserStatus.ACTIVE,
+      deletedAt: new Date(),
+    });
+
+    const context = createMockContext('Bearer valid-token');
+    await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+  });
+
   describe('signed-out sessions (W3)', () => {
     const activeUser = {
       id: 'user-1',

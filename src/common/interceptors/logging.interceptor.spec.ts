@@ -14,6 +14,17 @@ describe('LoggingInterceptor', () => {
     expect(redactUrl('/api/v1/health?verbose=1')).toBe('/api/v1/health?verbose=1');
   });
 
+  it('hides the search text in logged URLs, however the name is written (AD-12, spec 9.4)', () => {
+    expect(redactUrl('/api/v1/projects?q=my%20bakery&page=2')).toBe(
+      '/api/v1/projects?q=***&page=2',
+    );
+    expect(redactUrl('/api/v1/projects?page=2&Q=bakery')).toBe('/api/v1/projects?page=2&Q=***');
+    expect(redactUrl('/x?%71=bakery')).toBe('/x?%71=***');
+    expect(redactUrl('/x?q[]=bakery&q%5B0%5D=cake')).toBe('/x?q[]=***&q%5B0%5D=***');
+    expect(redactUrl('/x?q=a=b')).toBe('/x?q=***');
+    expect(redactUrl('/x?%zz=1&faq=1&query=2')).toBe('/x?%zz=1&faq=1&query=2');
+  });
+
   function context(url: string): ExecutionContext {
     const request = { method: 'GET', url, headers: {} };
     const response = { statusCode: 200, setHeader: jest.fn() };
