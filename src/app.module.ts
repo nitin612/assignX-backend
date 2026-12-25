@@ -11,7 +11,6 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UsersModule } from './modules/users/users.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
-import { WorkModule } from './modules/work/work.module';
 import { ChatModule } from './modules/chat/chat.module';
 import { DoerModule } from './modules/doer/doer.module';
 import { TaskDraftsModule } from './modules/task-drafts/task-drafts.module';
@@ -42,7 +41,6 @@ import { ProjectsModule } from './modules/projects/projects.module';
     UsersModule,
     NotificationsModule,
     TicketsModule,
-    WorkModule,
     ChatModule,
     DoerModule,
     TaskDraftsModule,

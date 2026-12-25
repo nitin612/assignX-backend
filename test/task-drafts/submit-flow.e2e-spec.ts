@@ -577,68 +577,47 @@ d('submit a task draft (AD-7, e2e)', () => {
     }
   });
 
-  it('AD-9 AC8: /work create, quick create and draft update count the chosen day in the client zone', async () => {
-    const user = await makeUser(Role.CLIENT);
-    const auth = await signToken(user);
-    const body = {
-      outcomeDescription: 'Build a landing page',
-      category: 'WEBSITE_DEVELOPMENT',
-      title: 'Landing page',
-      timelineType: 'deadline',
-      deadlineDate: '2027-06-15',
+  it('AD-9 AC8 (work spec 3.10): a task made or edited without a draft ends its chosen day in the client zone', async () => {
+    const auth = await signToken(await makeUser(Role.CLIENT));
+    const create = async (over: object) => {
+      const res = await post('/projects', { ...COMPLETE, ...over }, auth).expect(201);
+      return prisma.project.findUniqueOrThrow({ where: { id: res.body.id } });
     };
-    const row = (id: string) => prisma.project.findUniqueOrThrow({ where: { id } });
+    const day = { timing: 'custom', customDate: '2099-06-15' };
 
     // New York in June is UTC-4: 15 Jun 23:59:59 there is 16 Jun 03:59:59 UTC.
-    const ny = await post('/work/requests', { ...body, timeZone: 'America/New_York' }, auth).expect(
-      201,
-    );
-    expect(await row(ny.body.id)).toMatchObject({
-      deadlineAt: new Date('2027-06-16T03:59:59.000Z'),
+    expect(await create({ ...day, timeZone: 'America/New_York' })).toMatchObject({
+      deadlineAt: new Date('2099-06-16T03:59:59.000Z'),
       clientTimeZone: 'America/New_York',
-      deadlineDate: new Date('2027-06-15T00:00:00.000Z'),
+      deadlineDate: new Date('2099-06-15T00:00:00.000Z'),
     });
-
-    // No time zone: India time, 15 Jun 23:59:59 IST.
-    const india = await post('/work/requests', body, auth).expect(201);
-    expect(await row(india.body.id)).toMatchObject({
-      deadlineAt: new Date('2027-06-15T18:29:59.000Z'),
+    // Sydney in June is UTC+10.
+    expect(await create({ ...day, timeZone: 'Australia/Sydney' })).toMatchObject({
+      deadlineAt: new Date('2099-06-15T13:59:59.000Z'),
+      clientTimeZone: 'Australia/Sydney',
+    });
+    // No fixed deadline: no deadline moment, and the zone is still kept.
+    expect(await create({ timing: 'none', timeZone: 'Europe/London' })).toMatchObject({
+      deadlineAt: null,
+      deadlineDate: null,
+      clientTimeZone: 'Europe/London',
+    });
+    // No time zone: India time.
+    const india = await create(day);
+    expect(india).toMatchObject({
+      deadlineAt: new Date('2099-06-15T18:29:59.000Z'),
       clientTimeZone: 'Asia/Kolkata',
     });
 
-    // ASAP with no day: no deadline moment.
-    const asap = await post(
-      '/work/requests',
-      { ...body, timelineType: 'asap', deadlineDate: undefined, timeZone: 'Europe/London' },
-      auth,
-    ).expect(201);
-    expect(await row(asap.body.id)).toMatchObject({
-      deadlineAt: null,
-      clientTimeZone: 'Europe/London',
-    });
-
-    // Quick create, signed in.
-    const quick = await post(
-      '/work/requests/quick',
-      { ...body, title: undefined, timeZone: 'Australia/Sydney' },
-      auth,
-    ).expect(201);
-    expect(await row(quick.body.project.id)).toMatchObject({
-      deadlineAt: new Date('2027-06-15T13:59:59.000Z'), // Sydney in June is UTC+10
-      clientTimeZone: 'Australia/Sydney',
-    });
-
-    // A draft submitted later, from London (UTC+1 in June).
-    const draft = await post('/work/requests', { ...body, isDraft: true }, auth).expect(201);
+    // Another day chosen later, from London (UTC+1 in June).
     await request(server())
-      .put(`/api/v1/work/drafts/${draft.body.id}`)
+      .patch(`/api/v1/projects/${india.id}`)
       .set('Authorization', auth)
-      .send({ timeZone: 'Europe/London', submit: true })
+      .send({ customDate: '2099-06-16', timeZone: 'Europe/London' })
       .expect(200);
-    expect(await row(draft.body.id)).toMatchObject({
-      deadlineAt: new Date('2027-06-15T22:59:59.000Z'),
+    expect(await prisma.project.findUniqueOrThrow({ where: { id: india.id } })).toMatchObject({
+      deadlineAt: new Date('2099-06-16T22:59:59.000Z'),
       clientTimeZone: 'Europe/London',
-      status: 'UNDER_REVIEW',
     });
   });
 

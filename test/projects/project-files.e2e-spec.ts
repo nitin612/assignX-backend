@@ -160,7 +160,6 @@ d('task files (AD-13, e2e)', () => {
     app.useLogger({ log: keep, warn: keep, error: keep, debug: keep, verbose: keep, fatal: keep });
     app.setGlobalPrefix('api/v1');
     app.use(cookieParser());
-    app.useStaticAssets(path.join(process.cwd(), 'uploads'), { prefix: '/uploads/' });
     app.useGlobalPipes(
       new ValidationPipe({
         whitelist: true,

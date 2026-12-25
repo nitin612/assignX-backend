@@ -285,8 +285,6 @@ d('cancel a task (AD-17, e2e)', () => {
     await cancel(task.id).expect(200);
     const before = await row(task.id);
     await call('patch', `/projects/${task.id}`, users.client).send({ description: 'Again' });
-    await call('put', `/work/drafts/${task.id}`, users.client).send({ submit: true });
-    await call('delete', `/work/drafts/${task.id}`, users.client);
     await call('post', `/projects/${task.id}/messages`, users.client).send({ body: 'hi' });
     await cancel(task.id).expect(200);
     expect(await row(task.id)).toEqual(before);

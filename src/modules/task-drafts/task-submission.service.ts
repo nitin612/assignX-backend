@@ -117,7 +117,7 @@ export function taskTitle(description: string, categoryLabel: string): string {
   return `${chars.slice(0, 77).join('').trimEnd()}...`;
 }
 
-/** Same shape as /work: AX- and 6 hex characters. */
+/** AX- and 6 hex characters. */
 export async function newProjectCode(tx: Prisma.TransactionClient): Promise<string> {
   for (let i = 0; i < 10; i++) {
     const code = `AX-${randomBytes(3).toString('hex').toUpperCase()}`;
