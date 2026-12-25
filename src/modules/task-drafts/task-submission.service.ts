@@ -117,6 +117,19 @@ export function taskTitle(description: string, categoryLabel: string): string {
   return `${chars.slice(0, 77).join('').trimEnd()}...`;
 }
 
+/** Same shape as /work: AX- and 6 hex characters. */
+export async function newProjectCode(tx: Prisma.TransactionClient): Promise<string> {
+  for (let i = 0; i < 10; i++) {
+    const code = `AX-${randomBytes(3).toString('hex').toUpperCase()}`;
+    const taken = await tx.project.findUnique({
+      where: { projectCode: code },
+      select: { id: true },
+    });
+    if (!taken) return code;
+  }
+  return `AX-${randomBytes(5).toString('hex').toUpperCase()}`;
+}
+
 function dateOnly(value: Date | null): string | null {
   return value ? value.toISOString().slice(0, 10) : null;
 }
@@ -370,7 +383,7 @@ export class TaskSubmissionService {
     const deadline = taskDeadline(draft.timing, draft.customDate, timeZone, now);
     const project = await tx.project.create({
       data: {
-        projectCode: await this.newProjectCode(tx),
+        projectCode: await newProjectCode(tx),
         clientId,
         title: taskTitle(description, categoryRuleByCategory(category)?.label ?? 'New'),
         category: WORK_CATEGORY_FOR[category],
@@ -399,19 +412,6 @@ export class TaskSubmissionService {
       select: { id: true },
     });
     return project.id;
-  }
-
-  /** Same shape as /work: AX- and 6 hex characters. */
-  private async newProjectCode(tx: Prisma.TransactionClient): Promise<string> {
-    for (let i = 0; i < 10; i++) {
-      const code = `AX-${randomBytes(3).toString('hex').toUpperCase()}`;
-      const taken = await tx.project.findUnique({
-        where: { projectCode: code },
-        select: { id: true },
-      });
-      if (!taken) return code;
-    }
-    return `AX-${randomBytes(5).toString('hex').toUpperCase()}`;
   }
 
   /** Spec 7.11 and 7.20: done after the task is saved; a failure never undoes the task. */

@@ -84,6 +84,9 @@ export function isCustomDatePast(ymd: [number, number, number], now: Date): bool
   return now.getTime() >= endEverywhere;
 }
 
+/** The last day that ends before the year 10000 in every time zone; later ones cannot be saved. */
+const LAST_DATE = Date.UTC(9999, 11, 30);
+
 function checkText(field: string, value: unknown, maxLength: number, errors: FieldError[]): void {
   if (value === null || value === undefined) return;
   if (typeof value !== 'string') {
@@ -377,6 +380,8 @@ export function checkForSubmit(draft: DraftValues, now: Date = new Date()): Fiel
       errors.push({ field: 'customDate', reason: 'must be a real date written as YYYY-MM-DD' });
     } else if (isCustomDatePast(ymd, now)) {
       errors.push({ field: 'customDate', reason: 'must not be in the past' });
+    } else if (Date.UTC(ymd[0], ymd[1] - 1, ymd[2]) > LAST_DATE) {
+      errors.push({ field: 'customDate', reason: 'is too far in the future' });
     }
   }
 
