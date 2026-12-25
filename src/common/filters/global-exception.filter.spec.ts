@@ -1,4 +1,5 @@
 import { ArgumentsHost, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { GlobalExceptionFilter } from './global-exception.filter';
 
 describe('GlobalExceptionFilter', () => {
@@ -144,5 +145,83 @@ describe('GlobalExceptionFilter', () => {
   it('adds no errors key when the exception has none', () => {
     filter.catch(new HttpException('Not found', HttpStatus.NOT_FOUND), mockHost);
     expect(mockResponse.json.mock.calls[0][0]).not.toHaveProperty('errors');
+  });
+
+  describe('code (AD-17)', () => {
+    const answerTo = (exception: unknown): Record<string, unknown> => {
+      const error = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      filter.catch(exception, mockHost);
+      error.mockRestore();
+      return mockResponse.json.mock.calls[0][0];
+    };
+
+    it('passes the code of a refused request through', () => {
+      const body = { message: 'Too late', code: 'CANCEL_NOT_ALLOWED' };
+      expect(answerTo(new HttpException(body, 422))).toEqual({
+        success: false,
+        statusCode: 422,
+        code: 'CANCEL_NOT_ALLOWED',
+        message: 'Too late',
+        error: 'UNPROCESSABLE_ENTITY',
+        path: '/api/v1/test',
+        timestamp: expect.any(String),
+        requestId: 'test-request-id',
+      });
+    });
+
+    it.each(['lower_case', 'HAS SPACE', 'A-B', 'A\n', '', 42, null, ['A'], 'A'.repeat(65)])(
+      'drops a code that is not a short name in capitals: %j',
+      (code) => {
+        expect(answerTo(new HttpException({ message: 'x', code }, 422))).not.toHaveProperty('code');
+      },
+    );
+
+    it('adds no code when the exception has none', () => {
+      expect(answerTo(new HttpException({ message: 'x' }, 422))).not.toHaveProperty('code');
+      mockResponse.json.mockClear();
+      expect(answerTo(new HttpException('x', 422))).not.toHaveProperty('code');
+    });
+
+    const prismaError = (code: string) =>
+      new Prisma.PrismaClientKnownRequestError('failed', { code, clientVersion: '6' });
+
+    it.each([
+      ['a mapped Prisma error', prismaError('P2002'), 409],
+      ['another Prisma error', prismaError('P2010'), 500],
+      ['a system error', Object.assign(new Error('x'), { code: 'ECONNREFUSED' }), 500],
+      ['a Prisma error used as the body', new HttpException(prismaError('P2002'), 400), 400],
+      ['a server error', new HttpException({ message: 'x', code: 'P2010' }, 500), 500],
+    ])('never shows the code of %s', (_name, exception, status) => {
+      const answer = answerTo(exception);
+      expect(answer.statusCode).toBe(status);
+      expect(answer).not.toHaveProperty('code');
+      expect(JSON.stringify(answer)).not.toMatch(/P20|ECONN/);
+    });
+  });
+
+  describe('a body Express could not read (AD-17)', () => {
+    const answerTo = (exception: unknown) => {
+      filter.catch(exception, mockHost);
+      return mockResponse.json.mock.calls[0][0];
+    };
+    const bodyError = (status: number, over: object = {}) =>
+      Object.assign(new Error('secret detail'), { status, expose: true, type: 'x.y', ...over });
+
+    it.each([
+      [413, 'The request is too large'],
+      [415, 'The request body could not be read'],
+    ])('gives its own status %i, not 500', (status, message) => {
+      const answer = answerTo(bodyError(status));
+      expect(answer).toMatchObject({ statusCode: status, message });
+      expect(JSON.stringify(answer)).not.toContain('secret');
+    });
+
+    it.each([
+      ['a server status', bodyError(503)],
+      ['an error not meant to be shown', bodyError(400, { expose: false })],
+      ['an error of another kind', bodyError(400, { type: undefined })],
+    ])('stays 500 for %s', (_name, exception) => {
+      expect(answerTo(exception).statusCode).toBe(500);
+    });
   });
 });

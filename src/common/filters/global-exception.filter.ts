@@ -14,6 +14,8 @@ import { redactSensitive } from '../utils/redact.util';
 interface ErrorResponse {
   success: false;
   statusCode: number;
+  /** A fixed name for this problem, so the app can tell it apart (e.g. CANCEL_NOT_ALLOWED). */
+  code?: string;
   message: string;
   error: string;
   path: string;
@@ -42,6 +44,38 @@ function fieldProblems(value: unknown): FieldProblem[] | undefined {
     )
     .map((e) => ({ field: e.field, reason: e.reason }));
   return problems.length > 0 ? problems : undefined;
+}
+
+const ERROR_CODE = /^[A-Z0-9_]{1,64}$/;
+
+/**
+ * The code of a request we refused on purpose: `new XException({ message, code })`. Never the
+ * code of an unexpected error: a server error, or a Prisma or system error passed as the body.
+ */
+function errorCode(status: number, body: object): string | undefined {
+  if (status >= 500 || body instanceof Error) return undefined;
+  const { code } = body as { code?: unknown };
+  return typeof code === 'string' && ERROR_CODE.test(code) ? code : undefined;
+}
+
+/**
+ * The status of a request body that Express could not read: too large, a wrong charset or
+ * compression. Nest passes these on as plain errors with `expose` and a 4xx `status`.
+ */
+function unreadableBodyStatus(exception: unknown): number | undefined {
+  if (!(exception instanceof Error)) return undefined;
+  const { status, expose, type } = exception as {
+    status?: unknown;
+    expose?: unknown;
+    type?: unknown;
+  };
+  return expose === true &&
+    typeof type === 'string' &&
+    typeof status === 'number' &&
+    status >= 400 &&
+    status < 500
+    ? status
+    : undefined;
 }
 
 @Catch()
@@ -99,9 +133,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
 
       let message: string;
       let errors: FieldProblem[] | undefined;
+      let code: string | undefined;
       if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
         const resp = exceptionResponse as Record<string, unknown>;
         errors = fieldProblems(resp.errors);
+        code = errorCode(status, exceptionResponse);
         if (Array.isArray(resp.message)) {
           message = resp.message.join('; ');
         } else if (typeof resp.message === 'string') {
@@ -116,6 +152,7 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       return {
         success: false,
         statusCode: status,
+        ...(code && { code }),
         message,
         error: HttpStatus[status] || 'Error',
         path,
@@ -150,6 +187,20 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         statusCode: HttpStatus.BAD_REQUEST,
         message: 'Invalid data provided',
         error: 'BAD_REQUEST',
+        path,
+        timestamp: new Date().toISOString(),
+        ...(requestId && { requestId }),
+      };
+    }
+
+    const bodyStatus = unreadableBodyStatus(exception);
+    if (bodyStatus !== undefined) {
+      return {
+        success: false,
+        statusCode: bodyStatus,
+        message:
+          bodyStatus === 413 ? 'The request is too large' : 'The request body could not be read',
+        error: HttpStatus[bodyStatus] || 'Error',
         path,
         timestamp: new Date().toISOString(),
         ...(requestId && { requestId }),
